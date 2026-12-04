@@ -113,7 +113,7 @@
 .prose .table-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
 .prose table { display:block; max-width:760px; overflow-x:auto; border-collapse:collapse; font-size:16px; margin:28px auto; }
 .prose .table-scroll table { display:table; width:100%; max-width:none; overflow-x:visible; margin:0; }
-.prose th,.prose td { text-align:left; padding:10px 15px; border:1px solid var(--line); }
+.prose th,.prose td { text-align:left; vertical-align:top; overflow-wrap:normal; padding:10px 15px; border:1px solid var(--line); }
 .prose th { color:var(--ink); background:var(--panel); }
 .prose img { display:block; max-width:100%; height:auto; margin:28px auto; border:0; border-radius:0; }
 .prose hr { border:0; border-top:1px solid var(--line); margin:36px 0; }
