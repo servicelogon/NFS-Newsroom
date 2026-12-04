@@ -1,6 +1,7 @@
 ---
 title: "BYOD: Profile of a New Extortion Group"
 description: What the trackers, vendors, and news outlets have established so far about BYOD, where they disagree, and what defenders can do.
+showDeck: false
 date: 2026-12-03
 author: Nathan Hess
 image: /assets/blog/byod-hero.jpg
@@ -47,7 +48,7 @@ Some of the spread comes from how each tracker handles repeat posts. SOCRadar ha
 
 Brandefense's [threat actor page](https://atlas.brandefense.io/threat-actors-database/byod) also looks stale. It shows the group last seen November 4, while the group page on the same site shows the WVU Medicine post on December 2.
 
-## Does It Even Encrypt Anything?
+## Do They Even Encrypt Anything?
 
 This is where sources seem to disagree the most.
 
@@ -154,4 +155,4 @@ News coverage:
 
 WVU breach alert page:
 
-15. [WVU Medicine: Privacy and Breach Alerts](https://wvumedicine.org/about-us/privacy-alerts/) (checked December 4, 2026)
+15. [WVU Medicine: Privacy and Breach Alerts](https://wvumedicine.org/about-us/privacy-alerts/) (checked December 3, 2026)
