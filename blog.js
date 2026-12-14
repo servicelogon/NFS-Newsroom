@@ -595,7 +595,7 @@ export function notFoundPage(seo = {}) {
 
 export function privacyPage(seo = {}) {
   return layout('Privacy', 'Cookieless, self-hosted analytics on New Frontier Security.', 'Privacy', `
-    <section class="page-intro"><h1>Privacy</h1><p class="opening-line">This site uses cookieless, self-hosted Ackee analytics. It collects page URLs, the referrer, and basic device and browser info, with no personal data. Those records are stored on the site's own infrastructure.</p></section>`, { path: '/privacy', origin: seo.origin || '', posts: seo.posts || [] });
+    <section class="page-intro"><h1>Privacy</h1><p class="opening-line">This site uses cookieless, self-hosted Ackee analytics. It records page URLs and referrers. Ackee doesn't store IP addresses or other personal identifiable information. Those records are stored on the site's own infrastructure.</p></section>`, { path: '/privacy', origin: seo.origin || '', posts: seo.posts || [] });
 }
 
 // Static toolbox page. The tools live on GitHub Pages; this server only

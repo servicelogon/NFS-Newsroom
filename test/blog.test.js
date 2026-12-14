@@ -133,9 +133,10 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.equal(privacy.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(privacy.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(privacy.headers.get('content-security-policy'), null);
-  assert.equal(privacy.headers.get('content-security-policy-report-only'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  assert.equal(privacy.headers.get('content-security-policy-report-only'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://www.bleepstatic.com https://www.csoonline.com https://www.microsoft.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
   const privacyHtml = await privacy.text();
-  assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It collects page URLs, the referrer, and basic device and browser info, with no personal data\. Those records are stored on the site's own infrastructure\./);
+  assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
+  assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
   assert.match(privacyHtml, /<footer[\s\S]*<a href="\/privacy" aria-current="page">Privacy<\/a>/);
   assert.equal(privacyHtml.includes(tracker), true);
   assert.equal(newsroom.match(/<h1\b/g).length, 1);

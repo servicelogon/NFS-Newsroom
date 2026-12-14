@@ -23,11 +23,12 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    // Report-only. script-src and connect-src include the Ackee origin so the
-    // remote tracker and its API calls are allowed. style-src 'unsafe-inline'
-    // covers tag and topic color attributes. The search index is
-    // type="application/json", not an executable script.
-    res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+    // Report-only. CSP path matching applies only when the request has not
+    // been redirected; tracker.js and /api answer directly, so the paths are
+    // enforced. img-src lists the publisher hosts the newsroom actually loads.
+    // style-src 'unsafe-inline' covers tag and topic color attributes. The
+    // search index is type="application/json", not an executable script.
+    res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://www.bleepstatic.com https://www.csoonline.com https://www.microsoft.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
     const send = (status, body, type, cacheControl, asset) => respond(req, res, status, body, type, cacheControl, asset);
     const html = (status, body) => send(status, body, 'text/html; charset=utf-8', status === 200 ? CACHE.html : CACHE.error);
     try {
