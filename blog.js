@@ -473,8 +473,14 @@ function siteFooter(active) {
   return `<footer class="site-footer"><div class="footer-mark"><canvas class="footer-wire" width="180" height="180" aria-hidden="true"></canvas></div>${footerBase(active)}</footer>`;
 }
 
-// Shared document used by every public HTML page: SEO head, search index,
-// skip link, brand, nav, main, footer.
+// Shared document used by every public HTML page: SEO head, Ackee tracker,
+// search index, skip link, brand, nav, main, footer.
+
+// Automatic tracker from ackee-tracker. data-ackee-opts is a JSON object in
+// the shape the docs show ({ "key": value }). These are Ackee's defaults:
+// detailed off, ignore localhost, ignore own visits. Full page loads record
+// each visit; this site has no client-side router.
+const ACKEE_TRACKER = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
 
 export function layout(title, description, active, body, seo = {}) {
   const documentTitle = active === 'Newsroom' ? 'New Frontier Security — Newsroom' : `${title} — New Frontier Security`;
@@ -491,7 +497,7 @@ export function layout(title, description, active, body, seo = {}) {
   const feed = active === 'Blog'
     ? `<link rel="alternate" type="application/rss+xml" title="Notes from the Frontier" href="${escapeHtml(absoluteUrl(seo.origin || '', '/blog/feed.xml'))}">`
     : '';
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="${escapeHtml(description)}"><title>${escapeHtml(documentTitle)}</title>${head}${feed}<link rel="stylesheet" href="/assets/site.css"><script type="module" src="/assets/site.js"></script>${(seo.styles || []).map(path => `<link rel="stylesheet" href="${path}">`).join('')}${(seo.scripts || []).map(path => `<script type="module" src="${path}"></script>`).join('')}${searchIndexScript(seo.posts || [])}</head><body class="publication ${seo.bodyClass || ''}"><a class="skip" href="#main">Skip to content</a><div class="shell"><header class="topbar"><a class="brand" href="/" aria-label="New Frontier Security home"><img class="brand-logo" src="/assets/new-frontier-security-logo.png" width="837" height="349" alt="New Frontier Security"></a>${navigation(active)}</header><main id="main" tabindex="-1">${body}</main></div>${siteFooter(active)}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="${escapeHtml(description)}"><title>${escapeHtml(documentTitle)}</title>${head}${feed}<link rel="stylesheet" href="/assets/site.css"><script type="module" src="/assets/site.js"></script>${(seo.styles || []).map(path => `<link rel="stylesheet" href="${path}">`).join('')}${(seo.scripts || []).map(path => `<script type="module" src="${path}"></script>`).join('')}${searchIndexScript(seo.posts || [])}${ACKEE_TRACKER}</head><body class="publication ${seo.bodyClass || ''}"><a class="skip" href="#main">Skip to content</a><div class="shell"><header class="topbar"><a class="brand" href="/" aria-label="New Frontier Security home"><img class="brand-logo" src="/assets/new-frontier-security-logo.png" width="837" height="349" alt="New Frontier Security"></a>${navigation(active)}</header><main id="main" tabindex="-1">${body}</main></div>${siteFooter(active)}</body></html>`;
 }
 
 // Same UTC calendar day as the newsroom. Noon UTC keeps a YYYY-MM-DD value

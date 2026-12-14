@@ -122,6 +122,9 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.doesNotMatch(tools, /BUILT BY NATHAN HESS/);
   assert.doesNotMatch(home, /BUILT BY NATHAN HESS/);
   const newsroom = await (await fetch(base + '/newsroom')).text();
+  const tracker = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
+  const missing = await (await fetch(base + '/blog/missing')).text();
+  for (const html of [home, tools, newsroom, missing]) assert.equal(html.includes(tracker), true);
   assert.equal(newsroom.match(/<h1\b/g).length, 1);
   assert.match(newsroom, /<h1 class="page-title">Newsroom<\/h1>/);
   assert.match(newsroom, /<h2 id="section-title">Latest coverage<\/h2>/);
