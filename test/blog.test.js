@@ -122,9 +122,23 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.doesNotMatch(tools, /BUILT BY NATHAN HESS/);
   assert.doesNotMatch(home, /BUILT BY NATHAN HESS/);
   const newsroom = await (await fetch(base + '/newsroom')).text();
-  const tracker = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
+  const tracker = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" integrity="sha384-MahfbWyul7id8VVEunLDKhK7LZM5PlwERwTGpSHiDSk2+juD4o8ajDo73XnSCmR0" crossorigin="anonymous" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
   const missing = await (await fetch(base + '/blog/missing')).text();
-  for (const html of [home, tools, newsroom, missing]) assert.equal(html.includes(tracker), true);
+  for (const html of [home, tools, newsroom, missing]) {
+    assert.equal(html.includes(tracker), true);
+    assert.match(html, /<footer[\s\S]*<a href="\/privacy">Privacy<\/a>/);
+  }
+  const privacy = await fetch(base + '/privacy');
+  assert.equal(privacy.status, 200);
+  assert.equal(privacy.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(privacy.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(privacy.headers.get('content-security-policy'), null);
+  assert.equal(privacy.headers.get('content-security-policy-report-only'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://www.bleepstatic.com https://www.csoonline.com https://www.microsoft.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  const privacyHtml = await privacy.text();
+  assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
+  assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
+  assert.match(privacyHtml, /<footer[\s\S]*<a href="\/privacy" aria-current="page">Privacy<\/a>/);
+  assert.equal(privacyHtml.includes(tracker), true);
   assert.equal(newsroom.match(/<h1\b/g).length, 1);
   assert.match(newsroom, /<h1 class="page-title">Newsroom<\/h1>/);
   assert.match(newsroom, /<h2 id="section-title">Latest coverage<\/h2>/);
@@ -225,7 +239,7 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(sitemap.headers.get('content-type'), /application\/xml/);
   assert.equal(sitemap.headers.get('cache-control'), 'no-cache');
   const xml = await sitemap.text();
-  for (const loc of ['https://nfs.example/</loc>', 'https://nfs.example/newsroom', 'https://nfs.example/tools', 'https://nfs.example/blog/published', 'https://nfs.example/blog/notes', 'https://nfs.example/blog/tag/identity', 'https://nfs.example/blog/tag/cloud-security', 'https://nfs.example/blog/tag/notes']) {
+  for (const loc of ['https://nfs.example/</loc>', 'https://nfs.example/newsroom', 'https://nfs.example/tools', 'https://nfs.example/privacy', 'https://nfs.example/blog/published', 'https://nfs.example/blog/notes', 'https://nfs.example/blog/tag/identity', 'https://nfs.example/blog/tag/cloud-security', 'https://nfs.example/blog/tag/notes']) {
     assert.match(xml, new RegExp(loc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.doesNotMatch(xml, /secret|draft/);

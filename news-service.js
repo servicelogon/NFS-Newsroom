@@ -26,6 +26,20 @@ function text(value = '') {
 }
 
 
+// The Record's CMS answers these pictures over https. Upgrade them so the
+// newsroom does not request http images. Other http URLs stay unchanged.
+function httpsRecordImage(value) {
+  if (typeof value !== 'string' || !value.startsWith('http://')) return value;
+  try {
+    const url = new URL(value);
+    if (url.hostname !== 'cms.therecord.media') return value;
+    url.protocol = 'https:';
+    return url.href;
+  } catch {
+    return value;
+  }
+}
+
 // Allow only http(s) article/image URLs; drop tracking params and credentials.
 function cleanUrl(value) {
   try {
@@ -224,8 +238,8 @@ function imageUrl(item) {
     mediaCandidate(item['media:group']),
     item.image?.url || (typeof item.image === 'string' ? item.image : null),
   ].map(cleanUrl).find(Boolean);
-  if (tagged) return tagged;
-  return htmlImage([item['content:encoded'], item.content, item.summary, item.description].filter(Boolean).join('\n'));
+  if (tagged) return httpsRecordImage(tagged);
+  return httpsRecordImage(htmlImage([item['content:encoded'], item.content, item.summary, item.description].filter(Boolean).join('\n')));
 }
 
 // Drop items without a safe URL or title. Id is a short hash of the canonical URL.
@@ -407,7 +421,11 @@ function output(cache, minRefreshMs) {
       const article = externalNewsArticle(cached);
       if (!article) continue;
       articleCount++;
-      if (!unique.has(article.url)) unique.set(article.url, { ...article, stale: batch.source.status === 'stale' });
+      if (!unique.has(article.url)) {
+        const published = { ...article, stale: batch.source.status === 'stale' };
+        if (typeof published.imageUrl === 'string') published.imageUrl = httpsRecordImage(published.imageUrl);
+        unique.set(article.url, published);
+      }
     }
     sources.push({ ...batch.source, articleCount });
   }

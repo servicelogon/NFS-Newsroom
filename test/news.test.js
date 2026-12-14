@@ -208,6 +208,32 @@ test('RSS produces sanitized, URL-deduplicated articles and source statuses', as
   assert.ok(result.sources.every(s => s.status === 'ok'));
   assert.ok(Date.parse(result.updatedAt));
 });
+test('Record CMS pictures are served over https, including ones already cached as http', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'beacon-record-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const httpImage = 'http://cms.therecord.media/uploads/moscow_film_institute_49bf734972.jpg';
+  const httpsImage = 'https://cms.therecord.media/uploads/moscow_film_institute_49bf734972.jpg';
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>The Record</title><item><title>Record story</title><link>https://therecord.media/story</link><enclosure url="${httpImage}" type="image/jpeg"/></item></channel></rss>`;
+  const fresh = backend.createNewsService({
+    cacheFile: join(dir, 'fresh.json'), feeds: [{ name: 'The Record', url: 'https://therecord.media/feed' }],
+    fetchImpl: async () => new Response(xml),
+  });
+  assert.equal((await fresh.getNews()).articles[0].imageUrl, httpsImage);
+  const checkedAt = Date.now();
+  await writeFile(join(dir, 'cached.json'), JSON.stringify({
+    version: 1, checkedAt, updatedAt: new Date(checkedAt).toISOString(), images: {},
+    batches: [{
+      feedUrl: 'https://therecord.media/feed',
+      source: { name: 'The Record', status: 'ok', checkedAt: new Date(checkedAt).toISOString(), lastSuccessAt: new Date(checkedAt).toISOString() },
+      articles: [{ id: 'a'.repeat(24), title: 'Cached story', url: 'https://therecord.media/cached', source: 'The Record', publishedAt: new Date(checkedAt).toISOString(), summary: 'Cached', imageUrl: httpImage, category: 'incidents', topicScore: 1 }],
+    }],
+  }));
+  const cached = backend.createNewsService({
+    cacheFile: join(dir, 'cached.json'), feeds: [{ name: 'The Record', url: 'https://therecord.media/feed' }],
+    fetchImpl: async () => { throw new Error('cache hit should not fetch'); },
+  });
+  assert.equal((await cached.getNews()).articles[0].imageUrl, httpsImage);
+});
 
 test('Message Center stories keep the MMC logo and do not fetch article screenshots', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'beacon-mmc-'));

@@ -154,14 +154,15 @@ export function feedXml(posts, origin = '') {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>Notes from the Frontier</title>\n    <link>${xmlEscape(absoluteUrl(origin, '/'))}</link>\n    <description>Notes, ideas, and field guides on identity and cloud security by Nathan Hess.</description>\n    <language>en-us</language>\n${items}\n  </channel>\n</rss>\n`;
 }
 
-// Home, newsroom, tools, each post, and each tag archive. lastmod is omitted
-// on the static routes because those pages are not dated.
+// Home, newsroom, tools, privacy, each post, and each tag archive. lastmod
+// is omitted on the static routes because those pages are not dated.
 
 export function sitemapXml(posts, origin = '') {
   const urls = [
     { loc: absoluteUrl(origin, '/') },
     { loc: absoluteUrl(origin, '/newsroom') },
     { loc: absoluteUrl(origin, '/tools') },
+    { loc: absoluteUrl(origin, '/privacy') },
     ...posts.map(post => ({ loc: absoluteUrl(origin, `/blog/${post.slug}`), lastmod: post.date })),
     ...collectTags(posts).map(tag => ({ loc: absoluteUrl(origin, `/blog/tag/${tag.slug}`), lastmod: tag.lastmod })),
   ];
@@ -462,7 +463,8 @@ export function navigation(active) {
 }
 
 function footerNav(active) {
-  return NAV_LINKS.map(([name, href]) => `<a href="${href}"${active === name ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  const links = NAV_LINKS.map(([name, href]) => `<a href="${href}"${active === name ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  return `${links}<a href="/privacy"${active === 'Privacy' ? ' aria-current="page"' : ''}>Privacy</a>`;
 }
 
 function footerBase(active) {
@@ -476,11 +478,12 @@ function siteFooter(active) {
 // Shared document used by every public HTML page: SEO head, Ackee tracker,
 // search index, skip link, brand, nav, main, footer.
 
-// Automatic tracker from ackee-tracker. data-ackee-opts is a JSON object in
-// the shape the docs show ({ "key": value }). These are Ackee's defaults:
+// Automatic tracker from ackee-tracker 3.7.2. integrity is the sha384 of the
+// file served on 2026-12-14; crossorigin="anonymous" lets the browser check
+// it. data-ackee-opts is the documented JSON shape and Ackee's defaults:
 // detailed off, ignore localhost, ignore own visits. Full page loads record
 // each visit; this site has no client-side router.
-const ACKEE_TRACKER = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
+const ACKEE_TRACKER = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" integrity="sha384-MahfbWyul7id8VVEunLDKhK7LZM5PlwERwTGpSHiDSk2+juD4o8ajDo73XnSCmR0" crossorigin="anonymous" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
 
 export function layout(title, description, active, body, seo = {}) {
   const documentTitle = active === 'Newsroom' ? 'New Frontier Security — Newsroom' : `${title} — New Frontier Security`;
@@ -586,6 +589,13 @@ export function tagNotFoundPage(seo = {}) {
 
 export function notFoundPage(seo = {}) {
   return layout('Post not found', 'This field note could not be found.', 'Blog', '<section class="empty-state"><p class="kicker">404 / OFF THE MAP</p><h1>This trail ends here.</h1><p>That post may have moved or is still being written.</p><a class="internal-button" href="/">Back to the blog</a></section>', { path: seo.path || '/blog', origin: seo.origin || '', robots: 'noindex', posts: seo.posts || [] });
+}
+
+// Cookieless analytics disclosure. The footer links here; the header nav does not.
+
+export function privacyPage(seo = {}) {
+  return layout('Privacy', 'Cookieless, self-hosted analytics on New Frontier Security.', 'Privacy', `
+    <section class="page-intro"><h1>Privacy</h1><p class="opening-line">This site uses cookieless, self-hosted Ackee analytics. It records page URLs and referrers. Ackee doesn't store IP addresses or other personal identifiable information. Those records are stored on the site's own infrastructure.</p></section>`, { path: '/privacy', origin: seo.origin || '', posts: seo.posts || [] });
 }
 
 // Static toolbox page. The tools live on GitHub Pages; this server only

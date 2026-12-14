@@ -10,7 +10,7 @@ import { createNewsService } from './news-service.js';
 import { newsQuery, newsPage, headlineSearch } from './news-api.js';
 import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
-import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, notFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, normalizeOrigin } from './blog.js';
+import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, privacyPage, notFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, normalizeOrigin } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const newsroomBody = await readFile(join(ROOT, 'index.html'), 'utf8');
@@ -23,6 +23,12 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    // Report-only. CSP path matching applies only when the request has not
+    // been redirected; tracker.js and /api answer directly, so the paths are
+    // enforced. img-src lists the publisher hosts the newsroom actually loads.
+    // style-src 'unsafe-inline' covers tag and topic color attributes. The
+    // search index is type="application/json", not an executable script.
+    res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://www.bleepstatic.com https://www.csoonline.com https://www.microsoft.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
     const send = (status, body, type, cacheControl, asset) => respond(req, res, status, body, type, cacheControl, asset);
     const html = (status, body) => send(status, body, 'text/html; charset=utf-8', status === 200 ? CACHE.html : CACHE.error);
     try {
@@ -47,6 +53,7 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         return await html(200, blogPage(await loadPosts(postsDirectory), { origin }));
       }
       if (['/tools', '/tools/'].includes(url.pathname)) return await html(200, toolsPage({ origin, posts: await loadPosts(postsDirectory) }));
+      if (['/privacy', '/privacy/'].includes(url.pathname)) return await html(200, privacyPage({ origin, posts: await loadPosts(postsDirectory) }));
       if (url.pathname === '/newsroom' || url.pathname === '/newsroom/') {
         return await html(200, layout('Newsroom', NEWSROOM_DESCRIPTION, 'Newsroom', newsroomBody, {
           path: '/newsroom', origin, posts: await loadPosts(postsDirectory),
