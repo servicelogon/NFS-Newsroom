@@ -208,7 +208,8 @@ const markdown = new MarkdownIt({
 // a pull quote. Icons are the Lucide set Obsidian uses, inlined so the page
 // does not fetch them. Unknown types use the note icon and color.
 const calloutSvg = paths => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
-const CALLOUT_ICONS = {
+const calloutMap = entries => Object.assign(Object.create(null), entries);
+const CALLOUT_ICONS = calloutMap({
   note: calloutSvg('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>'),
   summary: calloutSvg('<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>'),
   info: calloutSvg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
@@ -222,8 +223,8 @@ const CALLOUT_ICONS = {
   bug: calloutSvg('<path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>'),
   example: calloutSvg('<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>'),
   quote: calloutSvg('<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>'),
-};
-const CALLOUT_GROUP = {
+});
+const CALLOUT_GROUP = calloutMap({
   note: 'note', default: 'note',
   abstract: 'summary', summary: 'summary', tldr: 'summary',
   info: 'info', todo: 'todo',
@@ -234,8 +235,8 @@ const CALLOUT_GROUP = {
   failure: 'fail', fail: 'fail', missing: 'fail',
   danger: 'error', error: 'error', bug: 'bug', example: 'example',
   quote: 'quote', cite: 'quote',
-};
-const CALLOUT_TITLES = {
+});
+const CALLOUT_TITLES = calloutMap({
   note: 'Note', abstract: 'Abstract', summary: 'Summary', tldr: 'TLDR',
   info: 'Info', todo: 'Todo', tip: 'Tip', hint: 'Hint', important: 'Important',
   success: 'Success', check: 'Check', done: 'Done',
@@ -244,7 +245,7 @@ const CALLOUT_TITLES = {
   failure: 'Failure', fail: 'Fail', missing: 'Missing',
   danger: 'Danger', error: 'Error', bug: 'Bug', example: 'Example',
   quote: 'Quote', cite: 'Cite',
-};
+});
 
 function calloutInlineEmpty(inline) {
   return !(inline.children || []).some(token => token.type !== 'text' && token.type !== 'softbreak' && token.type !== 'hardbreak' || (token.type === 'text' && token.content.trim() !== ''));
@@ -274,15 +275,19 @@ function readCallout(inline, Token) {
   return { type, title };
 }
 
-markdown.core.ruler.after('inline', 'obsidian_callouts', state => {
+// After text_join so escaped characters in a title are real text tokens.
+// Ranges keep the token objects: splicing an empty inner callout shifts indexes.
+markdown.core.ruler.after('text_join', 'obsidian_callouts', state => {
   const ranges = [];
   const stack = [];
-  state.tokens.forEach((token, index) => {
-    if (token.type === 'blockquote_open') stack.push(index);
-    else if (token.type === 'blockquote_close' && stack.length) ranges.push([stack.pop(), index]);
-  });
-  ranges.sort((a, b) => b[0] - a[0]);
-  for (const [openIndex, closeIndex] of ranges) {
+  for (const token of state.tokens) {
+    if (token.type === 'blockquote_open') stack.push(token);
+    else if (token.type === 'blockquote_close' && stack.length) ranges.push([stack.pop(), token]);
+  }
+  for (const [openToken, closeToken] of ranges) {
+    let openIndex = state.tokens.indexOf(openToken);
+    let closeIndex = state.tokens.indexOf(closeToken);
+    if (openIndex < 0 || closeIndex <= openIndex) continue;
     let inlineIndex = -1;
     for (let index = openIndex + 1; index < closeIndex; index++) {
       if (state.tokens[index].type === 'inline') { inlineIndex = index; break; }
@@ -290,18 +295,19 @@ markdown.core.ruler.after('inline', 'obsidian_callouts', state => {
     if (inlineIndex < 0) continue;
     const callout = readCallout(state.tokens[inlineIndex], state.Token);
     if (!callout) continue;
-    let close = closeIndex;
     const inline = state.tokens[inlineIndex];
     if (calloutInlineEmpty(inline) && state.tokens[inlineIndex - 1]?.type === 'paragraph_open' && state.tokens[inlineIndex + 1]?.type === 'paragraph_close') {
       state.tokens.splice(inlineIndex - 1, 3);
-      close -= 3;
     }
-    state.tokens[openIndex].type = 'callout_open';
-    state.tokens[openIndex].tag = 'aside';
-    state.tokens[openIndex].meta = { ...callout, hasBody: close > openIndex + 1 };
-    state.tokens[close].type = 'callout_close';
-    state.tokens[close].tag = 'aside';
-    state.tokens[close].meta = { hasBody: close > openIndex + 1 };
+    openIndex = state.tokens.indexOf(openToken);
+    closeIndex = state.tokens.indexOf(closeToken);
+    const hasBody = closeIndex > openIndex + 1;
+    openToken.type = 'callout_open';
+    openToken.tag = 'aside';
+    openToken.meta = { ...callout, hasBody };
+    closeToken.type = 'callout_close';
+    closeToken.tag = 'aside';
+    closeToken.meta = { hasBody };
   }
 });
 
@@ -309,7 +315,7 @@ markdown.renderer.rules.callout_open = (tokens, index, options, env, self) => {
   const { type, title, hasBody } = tokens[index].meta;
   const group = CALLOUT_GROUP[type] || 'note';
   const titleHtml = self.renderInline(title, options, env);
-  return `<aside class="callout" data-callout="${type}"><div class="callout-title"><div class="callout-icon" aria-hidden="true">${CALLOUT_ICONS[group]}</div><div class="callout-title-inner">${titleHtml}</div></div>${hasBody ? '<div class="callout-content">' : ''}`;
+  return `<aside class="callout" data-callout="${type}"><div class="callout-title"><div class="callout-icon" aria-hidden="true">${CALLOUT_ICONS[group] || CALLOUT_ICONS.note}</div><div class="callout-title-inner">${titleHtml}</div></div>${hasBody ? '<div class="callout-content">' : ''}`;
 };
 markdown.renderer.rules.callout_close = (tokens, index) => `${tokens[index].meta.hasBody ? '</div>' : ''}</aside>\n`;
 

@@ -343,6 +343,25 @@ test('obsidian callouts keep their words and leave real quotations as pull quote
   assert.match(note[1], /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
+test('callouts survive nested empty bodies, escaped titles, and prototype type names', () => {
+  const nested = parsePost(source('Nested', '2026-09-14', '', '> [!note] Outer\n> > [!tip]\n'), 'nested');
+  assert.match(nested.html, /data-callout="note"[\s\S]*callout-title-inner">Outer</);
+  assert.match(nested.html, /data-callout="tip"[\s\S]*callout-title-inner">Tip</);
+  assert.doesNotMatch(nested.html, /callout-content">\s*<\/div>/);
+  const emptyOuter = parsePost(source('Empty', '2026-09-14', '', '> [!note]\n> > [!tip]\n'), 'empty');
+  assert.match(emptyOuter.html, /callout-title-inner">Note</);
+  assert.match(emptyOuter.html, /callout-title-inner">Tip</);
+  const escaped = parsePost(source('Escaped', '2026-09-14', '', '> [!note] &lt;b&gt;\n> kept\n'), 'escaped');
+  assert.match(escaped.html, /callout-title-inner">&lt;b&gt;</);
+  assert.match(escaped.html, /<p>kept<\/p>/);
+  assert.doesNotMatch(escaped.html, /<b>/);
+  const named = parsePost(source('Named', '2026-09-14', '', '> [!constructor]\n> body\n\n> [!toString]\n> also\n'), 'named');
+  assert.match(named.html, /data-callout="constructor"[\s\S]*callout-title-inner">Constructor</);
+  assert.match(named.html, /data-callout="tostring"[\s\S]*callout-title-inner">Tostring</);
+  assert.match(named.html, /<svg viewBox="0 0 24 24"/);
+  assert.doesNotMatch(named.html, /undefined|native code/);
+});
+
 test('inline figures wait and the hero image stays eager', () => {
   const post = parsePost(source('Images', '2026-09-14', 'image: /assets/blog/entra-default-settings-header.jpg\nimageAlt: Header\n', '![Diagram](/assets/blog/entra-block-legacy-authentication.jpg)\n'), 'images');
   assert.match(post.html, /<img src="\/assets\/blog\/entra-block-legacy-authentication\.jpg" alt="Diagram" loading="lazy" decoding="async">/);
