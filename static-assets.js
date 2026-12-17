@@ -21,6 +21,11 @@ const files = new Map([
 ]);
 for (const name of ['search.js', 'news-topics.js', 'coverage-pulse.js', 'dates.js', 'article-card.js', 'newsroom-filters.js', 'newsroom.js']) files.set(`/assets/${name}`, [`assets/${name}`, 'text/javascript; charset=utf-8']);
 files.set('/assets/newsroom.css', ['assets/newsroom.css', 'text/css; charset=utf-8']);
+for (const file of await readdir(join(ROOT, 'assets/fonts'), { withFileTypes: true })) {
+  if (file.isFile() && /^[a-z0-9]+(?:-[a-z0-9]+)*\.woff2$/.test(file.name)) {
+    files.set(`/assets/fonts/${file.name}`, [`assets/fonts/${file.name}`, 'font/woff2']);
+  }
+}
 for (const file of await readdir(join(ROOT, 'assets/blog'), { withFileTypes: true })) {
   if (file.isFile() && /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:jpe?g|webp)$/.test(file.name)) {
     files.set(`/assets/blog/${file.name}`, [`assets/blog/${file.name}`, file.name.endsWith('.webp') ? 'image/webp' : 'image/jpeg']);

@@ -72,7 +72,7 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (const path of ['/', '/index.html', '/blog', '/blog/', '/blog/published', '/blog/published/', '/tools', '/tools/', '/newsroom', '/newsroom/', '/favicon.ico', '/assets/favicon.ico', '/assets/favicon-32.png', '/assets/apple-touch-icon.png', '/assets/site.css', '/assets/site.js', '/assets/notes-from-the-frontier.png', '/assets/toolbox-wordmark.png', '/assets/new-frontier-security-logo.png', '/assets/mmc-logo.webp', '/assets/blog/entra-default-settings-header.jpg', '/assets/blog/entra-block-legacy-authentication.jpg', '/assets/blog/entra-user-default-permissions.jpg', '/assets/blog/entra-user-consent-settings.jpg', '/assets/blog/evilginx-quickstart-header.webp', '/assets/blog/entra-conditional-access-baselines-header.webp', '/assets/blog/entra-conditional-access-policy-list.webp', '/assets/blog/introducing-ca-gap-evaluator-header.webp', '/assets/blog/ca-gap-evaluator-heatmap.webp']) {
+  for (const path of ['/', '/index.html', '/blog', '/blog/', '/blog/published', '/blog/published/', '/tools', '/tools/', '/newsroom', '/newsroom/', '/favicon.ico', '/assets/favicon.ico', '/assets/favicon-32.png', '/assets/apple-touch-icon.png', '/assets/site.css', '/assets/site.js', '/assets/fonts/geist-latin.woff2', '/assets/fonts/geist-latin-italic.woff2', '/assets/notes-from-the-frontier.png', '/assets/toolbox-wordmark.png', '/assets/new-frontier-security-logo.png', '/assets/mmc-logo.webp', '/assets/blog/entra-default-settings-header.jpg', '/assets/blog/entra-block-legacy-authentication.jpg', '/assets/blog/entra-user-default-permissions.jpg', '/assets/blog/entra-user-consent-settings.jpg', '/assets/blog/evilginx-quickstart-header.webp', '/assets/blog/entra-conditional-access-baselines-header.webp', '/assets/blog/entra-conditional-access-policy-list.webp', '/assets/blog/introducing-ca-gap-evaluator-header.webp', '/assets/blog/ca-gap-evaluator-heatmap.webp']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
   }
@@ -273,8 +273,12 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.equal(gzip.headers['content-encoding'], 'gzip');
   assert.match(gzip.headers.vary, /Accept-Encoding/);
   assert.match(gzip.headers['cache-control'], /immutable/);
-  assert.match(gunzipSync(gzip.body).toString('utf8'), /--accent/);
-  assert.match(gunzipSync(gzip.body).toString('utf8'), /\.command-palette-option:focus-visible \{ background:var\(--hover\); \}/);
+  const css = gunzipSync(gzip.body).toString('utf8');
+  assert.match(css, /--accent/);
+  assert.match(css, /font-family: Geist;/);
+  assert.match(css, /--sans:Geist,system-ui/);
+  assert.doesNotMatch(css, /Georgia|--serif/);
+  assert.match(css, /\.command-palette-option:focus-visible \{ background:var\(--hover\); \}/);
   assert.match(gunzipSync(gzip.body).toString('utf8'), /\.prose table \{ display:block; max-width:760px; overflow-x:auto; border-collapse:collapse; font-size:16px; margin:28px auto; \}/);
   const brotli = await rawGet(base + '/', { 'Accept-Encoding': 'br' });
   assert.equal(brotli.headers['content-encoding'], 'br');
