@@ -309,6 +309,59 @@ test('contents anchors remain unique for repeated headings and overlapping slugs
   }
 });
 
+test('obsidian callouts keep their words and leave real quotations as pull quotes', () => {
+  const post = parsePost(source('Callouts', '2026-09-14', '', [
+    '>[!note] NOTE',
+    '>This looks like a **LOT** of work.',
+    '',
+    '> [!tip] A **tools** folder.',
+    '',
+    '> [!warning]',
+    '> Watch the edge.',
+    '',
+    '> [!tip]- Folded title',
+    '',
+    '> A real quotation.',
+    '',
+    '> [!note] <script>alert(1)</script>',
+  ].join('\n')), 'callouts');
+  const note = post.html.match(/<aside class="callout" data-callout="note">[\s\S]*?<\/aside>/g);
+  assert.equal(note.length, 2);
+  assert.match(note[0], /class="callout-title-inner">NOTE</);
+  assert.match(note[0], /class="callout-content"[\s\S]*<strong>LOT<\/strong>/);
+  const tip = post.html.match(/<aside class="callout" data-callout="tip">[\s\S]*?<\/aside>/g);
+  assert.equal(tip.length, 2);
+  assert.match(tip[0], /A <strong>tools<\/strong> folder\./);
+  assert.doesNotMatch(tip[0], /callout-content/);
+  assert.match(post.html, /data-callout="warning"[\s\S]*class="callout-title-inner">Warning</);
+  assert.match(post.html, /Watch the edge\./);
+  assert.match(tip[1], /Folded title/);
+  assert.doesNotMatch(tip[1], /\[!tip\]|-\s*Folded/);
+  assert.match(post.html, /<blockquote>\n<p>A real quotation\.<\/p>\n<\/blockquote>/);
+  assert.equal((post.html.match(/<blockquote>/g) || []).length, 1);
+  assert.doesNotMatch(post.html, /<script>/);
+  assert.match(note[1], /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+});
+
+test('callouts survive nested empty bodies, escaped titles, and prototype type names', () => {
+  const nested = parsePost(source('Nested', '2026-09-14', '', '> [!note] Outer\n> > [!tip]\n'), 'nested');
+  assert.match(nested.html, /data-callout="note"[\s\S]*callout-title-inner">Outer</);
+  assert.match(nested.html, /data-callout="tip"[\s\S]*callout-title-inner">Tip</);
+  assert.doesNotMatch(nested.html, /callout-content">\s*<\/div>/);
+  const emptyOuter = parsePost(source('Empty', '2026-09-14', '', '> [!note]\n> > [!tip]\n'), 'empty');
+  assert.match(emptyOuter.html, /callout-title-inner">Note</);
+  assert.match(emptyOuter.html, /callout-title-inner">Tip</);
+  const escaped = parsePost(source('Escaped', '2026-09-14', '', '> [!note] &lt;b&gt;\n> kept\n'), 'escaped');
+  assert.match(escaped.html, /callout-title-inner">&lt;b&gt;</);
+  assert.match(escaped.html, /<p>kept<\/p>/);
+  assert.doesNotMatch(escaped.html, /<b>/);
+  const named = parsePost(source('Named', '2026-09-14', '', '> [!constructor]\n> body\n\n> [!toString]\n> also\n'), 'named');
+  assert.match(named.html, /data-callout="constructor"[\s\S]*callout-title-inner">Constructor</);
+  assert.match(named.html, /data-callout="tostring"[\s\S]*callout-title-inner">Tostring</);
+  assert.match(named.html, /<svg viewBox="0 0 24 24"/);
+  assert.doesNotMatch(named.html, /undefined|native code/);
+});
+
 test('inline figures wait and the hero image stays eager', () => {
   const post = parsePost(source('Images', '2026-09-14', 'image: /assets/blog/entra-default-settings-header.jpg\nimageAlt: Header\n', '![Diagram](/assets/blog/entra-block-legacy-authentication.jpg)\n'), 'images');
   assert.match(post.html, /<img src="\/assets\/blog\/entra-block-legacy-authentication\.jpg" alt="Diagram" loading="lazy" decoding="async">/);
