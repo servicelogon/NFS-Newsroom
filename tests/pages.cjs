@@ -259,6 +259,26 @@ const path = require('node:path');
     assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
     assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).color), 'rgb(19, 18, 16)');
     assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).borderRadius), '999px');
+    const toolButtons = await page.locator('.tool-actions').first().evaluate(row => {
+      const open = row.querySelector('.tool-launch').getBoundingClientRect();
+      const source = row.querySelector('.source-link');
+      const sourceStyle = getComputedStyle(source);
+      const sourceBox = source.getBoundingClientRect();
+      return {
+        openHeight: Math.round(open.height),
+        openWidth: Math.round(open.width),
+        sourceHeight: Math.round(sourceBox.height),
+        sourceWidth: Math.round(sourceBox.width),
+        sourceBg: sourceStyle.backgroundColor,
+        sourceColor: sourceStyle.color,
+      };
+    });
+    assert.equal(toolButtons.openHeight, 36);
+    assert.ok(toolButtons.openWidth > 96, 'Open is wider than the old pill');
+    assert.equal(toolButtons.sourceHeight, toolButtons.openHeight);
+    assert.equal(toolButtons.sourceWidth, toolButtons.openWidth);
+    assert.equal(toolButtons.sourceBg, 'rgba(0, 0, 0, 0)');
+    assert.equal(toolButtons.sourceColor, 'rgb(245, 245, 245)');
     for (const anchor of await page.locator('.tool-actions a').all()) {
       assert.match(await anchor.getAttribute('href'), /^https:\/\//);
       assert.match(await anchor.getAttribute('rel'), /noopener/);
