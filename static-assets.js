@@ -51,6 +51,16 @@ async function prepare(path) {
       source = source.replace(match[0], match[0].replace(match[1], `${dependency}?v=${asset.hash}`));
     }
     body = Buffer.from(source);
+  } else if (type.startsWith('text/css')) {
+    let source = body.toString('utf8');
+    const urls = [...source.matchAll(/url\((\/assets\/[^)?]+)\)/g)];
+    for (const match of urls) {
+      const dependency = match[1];
+      if (!files.has(dependency)) throw new Error(`Unmapped CSS asset: ${dependency}`);
+      const asset = await prepare(dependency);
+      source = source.replaceAll(`url(${dependency})`, `url(${dependency}?v=${asset.hash})`);
+    }
+    body = Buffer.from(source);
   }
   const asset = await prepareBody(body, type);
   STATIC.set(path, asset);

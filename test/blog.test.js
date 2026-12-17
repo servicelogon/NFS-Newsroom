@@ -278,6 +278,13 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(css, /font-family: Geist;/);
   assert.match(css, /--sans:Geist,system-ui/);
   assert.doesNotMatch(css, /Georgia|--serif/);
+  assert.match(css, /url\(\/assets\/fonts\/geist-latin\.woff2\?v=[a-f0-9]{12}\)/);
+  assert.match(css, /url\(\/assets\/fonts\/geist-latin-italic\.woff2\?v=[a-f0-9]{12}\)/);
+  const fontHref = css.match(/url\((\/assets\/fonts\/geist-latin\.woff2\?v=[a-f0-9]{12})\)/);
+  const font = await fetch(base + fontHref[1]);
+  assert.equal(font.status, 200);
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal(font.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.match(css, /\.command-palette-option:focus-visible \{ background:var\(--hover\); \}/);
   assert.match(gunzipSync(gzip.body).toString('utf8'), /\.prose table \{ display:block; max-width:760px; overflow-x:auto; border-collapse:collapse; font-size:16px; margin:28px auto; \}/);
   const brotli = await rawGet(base + '/', { 'Accept-Encoding': 'br' });
