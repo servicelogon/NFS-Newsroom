@@ -84,7 +84,7 @@ const path = require('node:path');
         await page.evaluate(() => localStorage.setItem('nfs-theme', 'light'));
         await page.reload();
         assert.notEqual(await page.locator('html').getAttribute('data-theme'), 'light', `${route} still turns light`);
-        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(21, 21, 21)');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(19, 18, 16)');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} overflows at ${width}`);
         if (route === '/') {
           assert.equal(await page.locator('.figure-row, [data-figure]').count(), 0, `no field-note figures at ${width}`);
@@ -256,8 +256,9 @@ const path = require('node:path');
     const tokenVisualBg = await page.locator('.token-visual').evaluate(el => getComputedStyle(el).backgroundColor);
     assert.equal(tokenVisualBg, 'rgba(0, 0, 0, 0)', 'token graphic must sit on the tile with no inset box');
     assert.equal(await page.locator('#entra-token-lab .tool-launch').getAttribute('href'), 'https://servicelogon.github.io/entra-auth-flow-visualizer/');
-    assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
-    assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).color), 'rgb(247, 255, 0)');
+    assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+    assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).color), 'rgb(19, 18, 16)');
+    assert.equal(await page.locator('.tool-launch').first().evaluate(el => getComputedStyle(el).borderRadius), '999px');
     for (const anchor of await page.locator('.tool-actions a').all()) {
       assert.match(await anchor.getAttribute('href'), /^https:\/\//);
       assert.match(await anchor.getAttribute('rel'), /noopener/);
