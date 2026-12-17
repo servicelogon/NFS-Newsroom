@@ -16,7 +16,8 @@ draft: false
 Combining the most advanced tech we have with a 26 year old directory system (with lots of guardrails). 
 As an example, we'll be building an autonomous agent to manage and clean up non-destructive attributes in Active Directory. 
 
-**NOTE** This looks like a LOT of work to set up an agent for tasks. However, the majority of this is just creating guardrails and security controls around the agent so we can ease worries around letting it do the work we assign. Once it is built, it is fairly easy to replicate.
+>[!note] NOTE
+>This looks like a LOT of work to set up an agent for tasks. However, the majority of this is just creating guardrails and security controls around the agent so we can ease worries around letting it do the work we assign. Once it is built, it is fairly easy to replicate.
 
 ### Why We Are Doing This
 
@@ -171,7 +172,7 @@ foreach ($d in 'reports','state','logs','work','agentwork') { icacls "$root\$d" 
 | `agentwork`        | An empty folder where Claude Code starts, so there is nothing in its working folder to read | Read and write |
 | `scripts`          | Empty, unless you do Phase 2, which adds one token script                                   | Read           |
 
-On the second iteration of this, I also implemented a **tools** folder. This included scripts that I use to ensure the agent's productivity reports stay consistent in design and format. Without this, the agent will typically change the look or feel of any PDF or HTML report it generates each time.
+> [!tip] On the second iteration of this, I also implemented a **tools** folder. This included scripts that I use to ensure the agent's productivity reports stay consistent in design and format. Without this, the agent will typically change the look or feel of any PDF or HTML report it generates each time.
 
 
 Give the HR export job's account write access to `inbox` only, and nothing else in `C:\ClaudeAD`. Keep at least the two newest daily files there, because the delta job compares today's file with the previous one.

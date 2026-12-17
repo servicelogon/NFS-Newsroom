@@ -203,6 +203,116 @@ const markdown = new MarkdownIt({
   },
 });
 
+// Obsidian callouts: a blockquote whose first line is [!type] Title. The title
+// is that line; later lines are the body. A quotation without the marker stays
+// a pull quote. Icons are the Lucide set Obsidian uses, inlined so the page
+// does not fetch them. Unknown types use the note icon and color.
+const calloutSvg = paths => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const CALLOUT_ICONS = {
+  note: calloutSvg('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>'),
+  summary: calloutSvg('<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>'),
+  info: calloutSvg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+  todo: calloutSvg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
+  tip: calloutSvg('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
+  success: calloutSvg('<path d="M20 6 9 17l-5-5"/>'),
+  question: calloutSvg('<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
+  warning: calloutSvg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
+  fail: calloutSvg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  error: calloutSvg('<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>'),
+  bug: calloutSvg('<path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>'),
+  example: calloutSvg('<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>'),
+  quote: calloutSvg('<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/>'),
+};
+const CALLOUT_GROUP = {
+  note: 'note', default: 'note',
+  abstract: 'summary', summary: 'summary', tldr: 'summary',
+  info: 'info', todo: 'todo',
+  tip: 'tip', hint: 'tip', important: 'tip',
+  success: 'success', check: 'success', done: 'success',
+  question: 'question', help: 'question', faq: 'question',
+  warning: 'warning', caution: 'warning', attention: 'warning',
+  failure: 'fail', fail: 'fail', missing: 'fail',
+  danger: 'error', error: 'error', bug: 'bug', example: 'example',
+  quote: 'quote', cite: 'quote',
+};
+const CALLOUT_TITLES = {
+  note: 'Note', abstract: 'Abstract', summary: 'Summary', tldr: 'TLDR',
+  info: 'Info', todo: 'Todo', tip: 'Tip', hint: 'Hint', important: 'Important',
+  success: 'Success', check: 'Check', done: 'Done',
+  question: 'Question', help: 'Help', faq: 'FAQ',
+  warning: 'Warning', caution: 'Caution', attention: 'Attention',
+  failure: 'Failure', fail: 'Fail', missing: 'Missing',
+  danger: 'Danger', error: 'Error', bug: 'Bug', example: 'Example',
+  quote: 'Quote', cite: 'Cite',
+};
+
+function calloutInlineEmpty(inline) {
+  return !(inline.children || []).some(token => token.type !== 'text' && token.type !== 'softbreak' && token.type !== 'hardbreak' || (token.type === 'text' && token.content.trim() !== ''));
+}
+
+// Split a leading [!type] line out of the first paragraph. Returns null when
+// this blockquote is an ordinary quotation.
+function readCallout(inline, Token) {
+  const children = inline.children;
+  if (!children?.length || children[0].type !== 'text') return null;
+  const match = children[0].content.match(/^\[!([A-Za-z][\w-]*)\]([+-])?[ \t]*/);
+  if (!match) return null;
+  const type = match[1].toLowerCase();
+  if (!/^[a-z][a-z0-9-]*$/.test(type)) return null;
+  children[0].content = children[0].content.slice(match[0].length);
+  if (!children[0].content) children.shift();
+  const breakAt = children.findIndex(token => token.type === 'softbreak' || token.type === 'hardbreak');
+  const title = breakAt === -1 ? children.splice(0) : children.splice(0, breakAt);
+  if (breakAt !== -1) children.shift();
+  while (title.length && title[0].type === 'text' && !title[0].content.trim()) title.shift();
+  while (title.length && title.at(-1).type === 'text' && !title.at(-1).content.trim()) title.pop();
+  if (!title.length) {
+    const label = new Token('text', '', 0);
+    label.content = CALLOUT_TITLES[type] || type.charAt(0).toUpperCase() + type.slice(1);
+    title.push(label);
+  }
+  return { type, title };
+}
+
+markdown.core.ruler.after('inline', 'obsidian_callouts', state => {
+  const ranges = [];
+  const stack = [];
+  state.tokens.forEach((token, index) => {
+    if (token.type === 'blockquote_open') stack.push(index);
+    else if (token.type === 'blockquote_close' && stack.length) ranges.push([stack.pop(), index]);
+  });
+  ranges.sort((a, b) => b[0] - a[0]);
+  for (const [openIndex, closeIndex] of ranges) {
+    let inlineIndex = -1;
+    for (let index = openIndex + 1; index < closeIndex; index++) {
+      if (state.tokens[index].type === 'inline') { inlineIndex = index; break; }
+    }
+    if (inlineIndex < 0) continue;
+    const callout = readCallout(state.tokens[inlineIndex], state.Token);
+    if (!callout) continue;
+    let close = closeIndex;
+    const inline = state.tokens[inlineIndex];
+    if (calloutInlineEmpty(inline) && state.tokens[inlineIndex - 1]?.type === 'paragraph_open' && state.tokens[inlineIndex + 1]?.type === 'paragraph_close') {
+      state.tokens.splice(inlineIndex - 1, 3);
+      close -= 3;
+    }
+    state.tokens[openIndex].type = 'callout_open';
+    state.tokens[openIndex].tag = 'aside';
+    state.tokens[openIndex].meta = { ...callout, hasBody: close > openIndex + 1 };
+    state.tokens[close].type = 'callout_close';
+    state.tokens[close].tag = 'aside';
+    state.tokens[close].meta = { hasBody: close > openIndex + 1 };
+  }
+});
+
+markdown.renderer.rules.callout_open = (tokens, index, options, env, self) => {
+  const { type, title, hasBody } = tokens[index].meta;
+  const group = CALLOUT_GROUP[type] || 'note';
+  const titleHtml = self.renderInline(title, options, env);
+  return `<aside class="callout" data-callout="${type}"><div class="callout-title"><div class="callout-icon" aria-hidden="true">${CALLOUT_ICONS[group]}</div><div class="callout-title-inner">${titleHtml}</div></div>${hasBody ? '<div class="callout-content">' : ''}`;
+};
+markdown.renderer.rules.callout_close = (tokens, index) => `${tokens[index].meta.hasBody ? '</div>' : ''}</aside>\n`;
+
 // ---------------------------------------------------------------------------
 // Front matter
 // ---------------------------------------------------------------------------
