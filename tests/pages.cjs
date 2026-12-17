@@ -302,6 +302,162 @@ const path = require('node:path');
     const missingTag = await page.goto(base + '/blog/tag/not-a-real-tag');
     assert.equal(missingTag.status(), 404);
     assert.ok(await page.getByRole('heading', {name:'No notes under that tag.'}).isVisible());
+    const consoleErrors = [];
+    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', event => {
+        window.__cspViolations.push({
+          directive: event.violatedDirective,
+          blocked: event.blockedURI,
+          source: event.sourceFile || '',
+          sample: event.sample || '',
+        });
+      });
+    });
+    for (const name of ['building-a-secure-agent-for-active-directory-work.md', 'evilginx-quickstart-guide.md']) {
+      await fs.copyFile(path.join('content/posts', name), path.join(postsDirectory, name));
+    }
+    const readCodeStyles = () => page.evaluate(() => {
+      const colorOf = selector => {
+        const el = document.querySelector(selector);
+        return el ? getComputedStyle(el).color : '';
+      };
+      const pre = document.querySelector('.prose pre[data-lang="powershell"]');
+      const style = getComputedStyle(pre);
+      const before = getComputedStyle(pre, '::before');
+      const plain = document.querySelector('.prose code.language-markdown')?.closest('pre');
+      const plainStyle = plain ? getComputedStyle(plain) : null;
+      const plainBefore = plain ? getComputedStyle(plain, '::before') : null;
+      const inline = document.querySelector('.prose p code');
+      const inlineStyle = getComputedStyle(inline);
+      const comment = pre.querySelector('.hljs-comment');
+      return {
+        paddingTop: style.paddingTop,
+        paddingRight: style.paddingRight,
+        paddingBottom: style.paddingBottom,
+        paddingLeft: style.paddingLeft,
+        color: style.color,
+        background: style.backgroundColor,
+        borderTopWidth: style.borderTopWidth,
+        borderTopColor: style.borderTopColor,
+        radius: style.borderTopLeftRadius,
+        tabSize: style.tabSize,
+        whiteSpace: style.whiteSpace,
+        fontFamily: style.fontFamily,
+        label: before.content,
+        labelColor: before.color,
+        cmdlet: colorOf('.prose pre[data-lang="powershell"] .hljs-built_in'),
+        parameter: colorOf('.prose code.language-powershell .hljs-literal'),
+        variable: colorOf('.prose code.language-powershell .hljs-variable'),
+        string: colorOf('.prose code.language-powershell .hljs-string'),
+        keyword: colorOf('.prose code.language-powershell .hljs-keyword'),
+        comment: comment ? getComputedStyle(comment).color : '',
+        commentStyle: comment ? getComputedStyle(comment).fontStyle : '',
+        plainPadding: plainStyle ? [plainStyle.paddingTop, plainStyle.paddingRight, plainStyle.paddingBottom, plainStyle.paddingLeft].join(' ') : '',
+        plainColor: plainStyle ? plainStyle.color : '',
+        plainBackground: plainStyle ? plainStyle.backgroundColor : '',
+        plainLabel: plainBefore ? plainBefore.content : '',
+        plainLang: plain ? plain.getAttribute('data-lang') : 'missing',
+        plainSpans: plain ? plain.querySelectorAll('span').length : -1,
+        inlineColor: inlineStyle.color,
+        inlinePadding: inlineStyle.padding,
+        inlineBorder: inlineStyle.borderTopWidth,
+        inlineBorderColor: inlineStyle.borderTopColor,
+        inlineBackground: inlineStyle.backgroundColor,
+      };
+    });
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto(base + '/blog/building-a-secure-agent-for-active-directory-work');
+    const desktop = await readCodeStyles();
+    assert.equal(desktop.paddingTop, '34px');
+    assert.equal(desktop.paddingRight, '20px');
+    assert.equal(desktop.paddingBottom, '20px');
+    assert.equal(desktop.paddingLeft, '20px');
+    assert.equal(desktop.color, 'rgb(230, 228, 222)');
+    assert.equal(desktop.background, 'rgb(26, 25, 22)');
+    assert.equal(desktop.borderTopWidth, '1px');
+    assert.equal(desktop.borderTopColor, 'rgb(50, 48, 44)');
+    assert.equal(desktop.radius, '5px');
+    assert.equal(desktop.tabSize, '4');
+    assert.equal(desktop.whiteSpace, 'pre');
+    assert.match(desktop.fontFamily, /ui-monospace/);
+    assert.match(desktop.fontFamily, /Consolas/);
+    assert.equal(desktop.label, '"PowerShell"');
+    assert.equal(desktop.labelColor, 'rgb(161, 161, 170)');
+    assert.equal(desktop.cmdlet, 'rgb(247, 255, 0)');
+    assert.equal(desktop.parameter, 'rgb(220, 214, 198)');
+    assert.equal(desktop.variable, 'rgb(242, 211, 138)');
+    assert.equal(desktop.string, 'rgb(191, 215, 154)');
+    assert.equal(desktop.keyword, 'rgb(227, 166, 220)');
+    assert.equal(desktop.comment, 'rgb(154, 149, 139)');
+    assert.equal(desktop.commentStyle, 'italic');
+    assert.equal(desktop.plainPadding, '20px 20px 20px 20px');
+    assert.equal(desktop.plainColor, 'rgb(230, 228, 222)');
+    assert.equal(desktop.plainBackground, 'rgb(26, 25, 22)');
+    assert.equal(desktop.plainLabel, 'none');
+    assert.equal(desktop.plainLang, null);
+    assert.equal(desktop.plainSpans, 0);
+    assert.equal(desktop.inlineColor, 'rgb(245, 245, 245)');
+    assert.equal(desktop.inlinePadding, '1px 5px');
+    assert.equal(desktop.inlineBorder, '1px');
+    assert.equal(desktop.inlineBorderColor, 'rgb(50, 48, 44)');
+    assert.equal(desktop.inlineBackground, 'rgb(38, 37, 33)');
+    for (const width of [700, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const mobile = await readCodeStyles();
+      assert.equal(mobile.paddingTop, '30px', `labelled padding at ${width}`);
+      assert.equal(mobile.paddingRight, '16px', `labelled padding at ${width}`);
+      assert.equal(mobile.paddingBottom, '16px', `labelled padding at ${width}`);
+      assert.equal(mobile.paddingLeft, '16px', `labelled padding at ${width}`);
+      assert.equal(mobile.plainPadding, '16px 16px 16px 16px', `plain padding at ${width}`);
+      assert.equal(mobile.cmdlet, 'rgb(247, 255, 0)', `cmdlet colour at ${width}`);
+      assert.equal(mobile.plainColor, 'rgb(230, 228, 222)', `plain colour at ${width}`);
+      assert.equal(mobile.plainSpans, 0, `plain spans at ${width}`);
+      assert.equal(mobile.label, '"PowerShell"', `label at ${width}`);
+    }
+    const adCsp = await page.evaluate(() => window.__cspViolations || []);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto(base + '/blog/evilginx-quickstart-guide');
+    const bash = await page.evaluate(() => {
+      const blocks = [...document.querySelectorAll('.prose pre[data-lang="bash"]')];
+      const pre = blocks.find(block => block.querySelector('.hljs-built_in'));
+      const style = getComputedStyle(pre);
+      return {
+        label: getComputedStyle(blocks[0], '::before').content,
+        paddingTop: style.paddingTop,
+        cmdlet: getComputedStyle(pre.querySelector('.hljs-built_in')).color,
+      };
+    });
+    assert.equal(bash.label, '"Shell"');
+    assert.equal(bash.paddingTop, '34px');
+    assert.equal(bash.cmdlet, 'rgb(247, 255, 0)');
+    const evilCsp = await page.evaluate(() => window.__cspViolations || []);
+    await page.goto(base + '/blog/building-a-secure-agent-for-active-directory-work');
+    const json = await page.evaluate(() => {
+      const pre = document.querySelector('.prose pre[data-lang="json"]');
+      return {
+        label: getComputedStyle(pre, '::before').content,
+        key: getComputedStyle(pre.querySelector('.hljs-attr')).color,
+        string: getComputedStyle(pre.querySelector('.hljs-string')).color,
+        punct: getComputedStyle(pre.querySelector('.hljs-punctuation')).color,
+      };
+    });
+    assert.equal(json.label, '"JSON"');
+    assert.equal(json.key, 'rgb(169, 195, 234)');
+    assert.equal(json.string, 'rgb(191, 215, 154)');
+    assert.equal(json.punct, 'rgb(181, 177, 168)');
+    const adAgainCsp = await page.evaluate(() => window.__cspViolations || []);
+    assert.deepEqual(adCsp, []);
+    assert.deepEqual(evilCsp, []);
+    assert.deepEqual(adAgainCsp, []);
+    // The Ackee tracker is allowed by CSP but its CORS response rejects localhost.
+    // That pair of console lines is pre-existing; anything else is a regression.
+    const unexpectedConsole = consoleErrors.filter(message =>
+      !message.includes('ackee-production-ebbc1874.up.railway.app/tracker.js') &&
+      message !== 'Failed to load resource: net::ERR_FAILED'
+    );
+    assert.deepEqual(unexpectedConsole, []);
     assert.deepEqual(errors,[]);
     console.log('Blog, post, tools, newsroom navigation, responsive layouts, and folder refresh checks passed.');
   } finally {

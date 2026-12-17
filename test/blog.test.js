@@ -60,9 +60,84 @@ test('Markdown code fences are syntax highlighted without exposing source HTML',
   const dir = await directory(t);
   await writeFile(join(dir, 'shell.md'), source('Shell', '2026-09-14', '', '```bash\nprintf "hello"\n```'));
   const [post] = await loadPosts(dir);
-  assert.match(post.html, /<pre class="hljs"><code class="hljs language-bash">/);
+  assert.match(post.html, /<pre class="hljs" data-lang="bash" tabindex="0"><code class="hljs language-bash">/);
   assert.match(post.html, /hljs-string/);
   assert.doesNotMatch(post.html, /<script/);
+});
+test('PowerShell fences are highlighted and labelled; plain fences stay untokenised', () => {
+  const post = parsePost(source('Code', '2026-09-14', '', [
+    '```powershell',
+    'Get-ADUser -Filter "name" | Select-Object $user',
+    '# keep this',
+    'foreach ($a in $list) { }',
+    '```',
+    '',
+    '```PowerShell',
+    'Set-ADUser -Identity $user',
+    '```',
+    '',
+    '```markdown',
+    '- item',
+    'file-<yyyy-MM-dd>.md',
+    '```',
+    '',
+    '```text',
+    'plain <tag>',
+    '```',
+    '',
+    '```md',
+    '## Title',
+    '```',
+    '',
+    '```plaintext',
+    'alpha',
+    '```',
+    '',
+    '```plain',
+    'alpha',
+    '```',
+    '',
+    '```txt',
+    'alpha',
+    '```',
+    '',
+    '```',
+    'unlabeled <b>nope</b>',
+    '```',
+    '',
+    '<script>alert(1)</script>',
+    '',
+    '```bash',
+    '<img src=x onerror=alert(1)>',
+    '```',
+  ].join('\n')), 'code');
+  const powershell = [...post.html.matchAll(/<pre class="hljs" data-lang="powershell" tabindex="0"><code class="hljs language-powershell">([\s\S]*?)<\/code><\/pre>/g)];
+  assert.equal(powershell.length, 2);
+  assert.match(powershell[0][1], /<span class="hljs-built_in">Get-ADUser<\/span>/);
+  assert.match(powershell[0][1], /<span class="hljs-built_in">Select-Object<\/span>/);
+  assert.match(powershell[0][1], /<span class="hljs-literal">-Filter<\/span>/);
+  assert.match(powershell[0][1], /<span class="hljs-variable">\$user<\/span>/);
+  assert.match(powershell[0][1], /<span class="hljs-comment"># keep this<\/span>/);
+  assert.match(powershell[0][1], /<span class="hljs-keyword">foreach<\/span>/);
+  assert.match(powershell[1][1], /<span class="hljs-built_in">Set-ADUser<\/span>/);
+  assert.match(powershell[1][1], /<span class="hljs-literal">-Identity<\/span>/);
+  for (const lang of ['markdown', 'text', 'md', 'plaintext', 'plain', 'txt']) {
+    const block = post.html.match(new RegExp(`<pre class="hljs" tabindex="0"><code class="hljs language-${lang}">([\\s\\S]*?)<\\/code><\\/pre>`));
+    assert.ok(block, lang);
+    assert.doesNotMatch(block[0], /data-lang/);
+    assert.doesNotMatch(block[1], /<span/);
+  }
+  assert.match(post.html, /language-markdown">- item\nfile-&lt;yyyy-MM-dd&gt;\.md/);
+  const unlabeled = post.html.match(/<pre class="hljs" tabindex="0"><code class="hljs">([\s\S]*?)<\/code><\/pre>/);
+  assert.ok(unlabeled);
+  assert.doesNotMatch(unlabeled[0], /data-lang/);
+  assert.doesNotMatch(unlabeled[1], /<span/);
+  assert.match(unlabeled[1], /&lt;b&gt;nope&lt;\/b&gt;/);
+  assert.match(post.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  const bash = post.html.match(/<pre class="hljs" data-lang="bash" tabindex="0"><code class="hljs language-bash">([\s\S]*?)<\/code><\/pre>/);
+  assert.ok(bash);
+  assert.match(bash[1], /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(post.html, /<script|<img|href="javascript:/);
 });
 test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary files stay private', async t => {
   const dir = await directory(t);
@@ -385,6 +460,26 @@ test('related notes fall back to the two newest other posts when tags do not ove
   assert.match(tagged, /href="\/blog\/shared"/);
   assert.doesNotMatch(tagged, /href="\/blog\/newest"/);
   assert.doesNotMatch(postPage(current, { posts: [current] }), /Continue exploring/);
+});
+
+test('published notes highlight PowerShell, JSON, and bash, and leave markdown and text plain', async () => {
+  const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
+  const ad = posts.find(item => item.slug === 'building-a-secure-agent-for-active-directory-work');
+  const evil = posts.find(item => item.slug === 'evilginx-quickstart-guide');
+  assert.equal(ad.html.match(/data-lang="powershell"/g).length, 24);
+  assert.match(ad.html, /<span class="hljs-built_in">Get-KdsRootKey<\/span>/);
+  assert.match(ad.html, /<span class="hljs-built_in">New-ADServiceAccount<\/span>/);
+  const markdown = ad.html.match(/<pre class="hljs" tabindex="0"><code class="hljs language-markdown">([\s\S]*?)<\/code><\/pre>/);
+  assert.ok(markdown);
+  assert.doesNotMatch(markdown[0], /data-lang/);
+  assert.doesNotMatch(markdown[1], /<span/);
+  const text = ad.html.match(/<pre class="hljs" tabindex="0"><code class="hljs language-text">([\s\S]*?)<\/code><\/pre>/);
+  assert.ok(text);
+  assert.doesNotMatch(text[0], /data-lang/);
+  assert.doesNotMatch(text[1], /<span/);
+  assert.equal(ad.html.match(/data-lang="json"/g).length, 3);
+  assert.equal(evil.html.match(/data-lang="bash"/g).length, 12);
+  assert.doesNotMatch(ad.html + evil.html, /data-lang="(?:markdown|text|plaintext|plain|txt|md)"/);
 });
 
 test('published posts include the CA Gap Evaluator note in the blog and search index', async () => {

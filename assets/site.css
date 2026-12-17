@@ -134,14 +134,100 @@
 .prose .callout-content { padding:0 16px 12px 42px; }
 .prose .callout-content > :first-child { margin-top:0; }
 .prose .callout-content > :last-child { margin-bottom:0; }
-.prose code { font: .85em/1.7 ui-monospace,monospace; padding:3px 5px; background:var(--hover); border-radius:3px; }
-.prose pre { box-sizing:border-box; width:100%; max-width:760px; padding:20px; margin:28px auto; color:#edf0f4; background:#1a1916; border:1px solid var(--line); overflow-x:auto; border-radius:5px; }
-.prose pre code { display:block; padding:0; background:none; font-size:.85em; line-height:1.7; }
-.prose .hljs-comment,.prose .hljs-quote { color:#87919f; }
-.prose .hljs-keyword,.prose .hljs-selector-tag,.prose .hljs-title.function_ { color:#d99bdd; }
-.prose .hljs-string,.prose .hljs-attr,.prose .hljs-attribute { color:#b8d994; }
-.prose .hljs-number,.prose .hljs-literal,.prose .hljs-built_in,.prose .hljs-variable { color:#f2b37f; }
-.prose .hljs-meta,.prose .hljs-symbol,.prose .hljs-bullet { color:#86b7e7; }
+.prose {
+  --code-bg: #1a1916;
+  --code-fg: #E6E4DE;
+  --code-comment: #9A958B;
+  --code-keyword: #E3A6DC;
+  --code-string: #BFD79A;
+  --code-number: #F0B27A;
+  --code-variable: #F2D38A;
+  --code-parameter: #DCD6C6;
+  --code-function: #F7FF00;
+  --code-type: #A9C3EA;
+  --code-punct: #B5B1A8;
+  --code-diff-add: #BFD79A;
+  --code-diff-del: #F2A6A0;
+}
+.prose code { font: .85em/1.7 ui-monospace,monospace; padding:1px 5px; color:var(--ink); background:var(--hover); border:1px solid var(--line); border-radius:3px; }
+.prose pre { box-sizing:border-box; width:100%; max-width:760px; padding:20px; margin:28px auto; color:var(--code-fg); background:var(--code-bg); border:1px solid var(--line); overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:5px; tab-size:4; white-space:pre; scrollbar-width:thin; scrollbar-color:#3f3c36 transparent; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+.prose pre code { display:block; padding:0; background:none; border:0; border-radius:0; white-space:inherit; font-size:.85em; line-height:1.7; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+.prose pre:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+.prose pre::-webkit-scrollbar { height: 8px; }
+.prose pre::-webkit-scrollbar-track { background: transparent; }
+.prose pre::-webkit-scrollbar-thumb { background: #3f3c36; border-radius: 4px; }
+.prose pre::-webkit-scrollbar-thumb:hover { background: #55514a; }
+.prose pre[data-lang] { position: relative; padding-top: 34px; }
+.prose pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute; top: 10px; right: 14px;
+  font: 500 11px/1 var(--sans);
+  letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted);
+  pointer-events: none; user-select: none;
+}
+.prose pre[data-lang="powershell"]::before { content: "PowerShell"; }
+.prose pre[data-lang="json"]::before       { content: "JSON"; }
+.prose pre[data-lang="bash"]::before,
+.prose pre[data-lang="sh"]::before,
+.prose pre[data-lang="shell"]::before     { content: "Shell"; }
+.prose pre ::selection, .prose pre::selection { background: var(--hover); color: inherit; }
+/* base */
+.prose pre, .prose pre code.hljs { color: var(--code-fg); background: var(--code-bg); }
+
+/* comments */
+.prose .hljs-comment, .prose .hljs-quote { color: var(--code-comment); font-style: italic; }
+
+/* keywords */
+.prose .hljs-keyword { color: var(--code-keyword); }
+
+/* strings */
+.prose .hljs-string, .prose .hljs-regexp,
+.prose .hljs-subst { color: var(--code-string); }          /* subst = interpolation inside template strings */
+
+/* numbers / booleans / null */
+.prose .hljs-number { color: var(--code-number); }
+.prose code.language-json .hljs-literal { color: var(--code-number); }   /* true / false / null */
+
+/* variables */
+.prose .hljs-variable, .prose .hljs-template-variable { color: var(--code-variable); }
+
+/* parameters / flags — PowerShell marks -Param as hljs-literal; bash marks -r / --flag as hljs-attr */
+.prose code.language-powershell .hljs-literal,
+.prose code.language-ps .hljs-literal,
+.prose code.language-ps1 .hljs-literal,
+.prose .hljs-operator { color: var(--code-parameter); }                 /* PS operators: -lt -match -f -not */
+.prose code.language-bash .hljs-attr,
+.prose code.language-sh .hljs-attr,
+.prose code.language-shell .hljs-attr,
+.prose code.language-console .hljs-attr { color: var(--code-parameter); }
+
+/* functions / cmdlets */
+.prose .hljs-built_in, .prose .hljs-title, .prose .hljs-title.function_,
+.prose .hljs-section { color: var(--code-function); }
+
+/* types / attributes / JSON keys */
+.prose .hljs-type, .prose .hljs-title.class_,
+.prose .hljs-symbol { color: var(--code-type); }
+.prose code.language-json .hljs-attr,
+.prose .hljs-attribute, .prose .hljs-property { color: var(--code-type); }
+.prose .hljs-meta { color: var(--code-type); }
+
+/* punctuation / operators */
+.prose .hljs-punctuation, .prose .hljs-selector-tag { color: var(--code-punct); } /* PS '@' of @{ } */
+
+/* diff */
+.prose .hljs-addition { color: var(--code-diff-add); }
+.prose .hljs-deletion { color: var(--code-diff-del); }
+.prose code.language-diff .hljs-meta { color: var(--code-comment); }
+
+/* markdown prompt fences are rendered plain (see §2.5); if ever highlighted, keep them neutral */
+.prose code.language-markdown .hljs-bullet, .prose code.language-markdown .hljs-tag,
+.prose code.language-markdown .hljs-name, .prose code.language-markdown .hljs-attr { color: var(--code-fg); }
+@media (max-width:700px) {
+  .prose pre { padding: 16px; }
+  .prose pre[data-lang] { padding-top: 30px; }
+}
 .prose .table-scroll { max-width:760px; margin:28px auto; overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .prose .table-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
 .prose table { display:block; max-width:760px; overflow-x:auto; border-collapse:collapse; font-size:16px; margin:28px auto; }
