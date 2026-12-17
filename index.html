@@ -22,7 +22,7 @@
         <h2 id="section-title">Latest coverage</h2>
         <p class="description" id="description">The bigger picture, without the noise.</p>
         <div class="microsoft-filter" id="microsoft-filter" aria-label="Microsoft feed filters" hidden>
-          <button type="button" data-microsoft-filter="all" aria-pressed="true">All Microsoft</button><button type="button" data-microsoft-filter="news" aria-pressed="false">Microsoft News</button><button type="button" data-microsoft-filter="message-center" aria-pressed="false">Message Center</button>
+          <button class="btn btn-ghost" type="button" data-microsoft-filter="all" aria-pressed="true">All Microsoft</button><button class="btn btn-ghost" type="button" data-microsoft-filter="news" aria-pressed="false">Microsoft News</button><button class="btn btn-ghost" type="button" data-microsoft-filter="message-center" aria-pressed="false">Message Center</button>
         </div>
         <p id="briefing-status" class="briefing-status" role="status" aria-live="polite"></p>
       </div>
@@ -32,10 +32,10 @@
   <div class="content">
     <section id="briefing-view" aria-labelledby="section-title">
       <div class="feed" id="feed"></div>
-      <button class="internal-button" id="load-more" type="button" hidden>Load more articles</button>
+      <button class="btn btn-ghost" id="load-more" type="button" hidden>Load more articles</button>
       <div class="empty" id="empty" hidden>
         <span class="eyebrow" data-empty-eyebrow></span><h2 data-empty-title></h2><p data-empty-copy></p>
-        <div class="empty-actions"><button class="internal-button" id="reset" type="button" data-empty-reset>Show all coverage</button></div>
+        <div class="empty-actions"><button class="btn btn-ghost" id="reset" type="button" data-empty-reset>Show all coverage</button></div>
       </div>
     </section>
     <p class="feed-note">Headlines and excerpts from publisher feeds. Follow original links for full reporting.</p>
