@@ -12,7 +12,12 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import hljs from 'highlight.js/lib/common';
+import powershell from 'highlight.js/lib/languages/powershell';
 import MarkdownIt from 'markdown-it';
+
+// The common bundle has bash, json, and markdown, but not PowerShell.
+// Registering the bundled grammar also adds the ps, ps1, and pwsh aliases.
+hljs.registerLanguage('powershell', powershell);
 import { formatCalendarDate } from './assets/dates.js';
 import { categoryColor } from './assets/news-topics.js';
 export { searchHaystack, itemMatchesQuery } from './assets/search.js';
@@ -182,8 +187,12 @@ export function robotsTxt(origin = '') {
 // ---------------------------------------------------------------------------
 // Raw HTML is off so a post cannot inject <script> or event handlers. URLs in
 // the text are auto-linked; typographer turns quotes into typographic ones.
-// Fences use highlight.js when the language is known; otherwise the code is
-// escaped as plain text so an unknown fence cannot emit raw markup.
+// Fences use highlight.js when the language is known. Markdown prompts, plain
+// text, and unlabeled fences stay escaped text with no token spans: colouring
+// them paints list dashes and filenames. An unknown fence is escaped too, so
+// it cannot emit raw markup. data-lang is only added for a highlighted language.
+
+const PLAIN_CODE_LANGUAGES = new Set(['markdown', 'md', 'text', 'plaintext', 'plain', 'txt']);
 
 const markdown = new MarkdownIt({
   html: false,
@@ -191,15 +200,17 @@ const markdown = new MarkdownIt({
   typographer: true,
   highlight(code, language) {
     const normalizedLanguage = String(language || '').trim().toLowerCase();
-    // Only a token of letters, digits, +, - may become a CSS class. That
-    // stops a fence label like `bash"><script>` from breaking out of class="".
-    const className = normalizedLanguage && /^[a-z0-9+-]+$/.test(normalizedLanguage)
-      ? ` language-${normalizedLanguage}`
-      : '';
-    const highlighted = normalizedLanguage && hljs.getLanguage(normalizedLanguage)
+    // Only a token of letters, digits, +, - may become a CSS class or data-lang.
+    // That stops a fence label like `bash"><script>` from breaking out of the attribute.
+    const safeLanguage = /^[a-z0-9+-]+$/.test(normalizedLanguage) ? normalizedLanguage : '';
+    const className = safeLanguage ? ` language-${safeLanguage}` : '';
+    const plain = PLAIN_CODE_LANGUAGES.has(normalizedLanguage);
+    const known = Boolean(normalizedLanguage) && !plain && hljs.getLanguage(normalizedLanguage);
+    const highlighted = known
       ? hljs.highlight(code, { language: normalizedLanguage, ignoreIllegals: true }).value
       : escapeHtml(code);
-    return `<pre class="hljs"><code class="hljs${className}">${highlighted}</code></pre>`;
+    const dataLang = known && safeLanguage ? ` data-lang="${safeLanguage}"` : '';
+    return `<pre class="hljs"${dataLang} tabindex="0"><code class="hljs${className}">${highlighted}</code></pre>`;
   },
 });
 
