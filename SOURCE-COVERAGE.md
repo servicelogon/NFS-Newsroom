@@ -4,7 +4,7 @@ Verified 2026-09-08 using real Node fetch and rss-parser, unauthenticated public
 
 ## Dispositions of all 33 supplied entries
 
-**The original 33 entries comprise 20 enabled public feeds (5 Microsoft streams), 9 reference-only, 2 unavailable, and 2 authentication-required.** An additional community Message Center RSS preview brings the current catalog to **21 public feeds, including 6 Microsoft streams**. This preview is not authenticated tenant Message Center data. Enabled includes explicitly labeled successor/public-blog alternatives below. The Microsoft category is intentionally limited to security-focused streams; general product roadmaps and release announcements remain documented as reference-only. The Hacker News means the cybersecurity publication, not Y Combinator Hacker News; the latter was probed to resolve ambiguity but is not enabled. No duplicate Azure Security Center feed is manufactured from the Defender feed.
+**The original 33 entries comprise 20 enabled public feeds (5 Microsoft streams), 9 reference-only, 2 unavailable, and 2 authentication-required.** An additional community Message Center RSS preview plus four added global security feeds (Unit 42, Palo Alto Networks Blog, TrustedSec, and Malwarebytes) bring the current catalog to **25 public feeds, including 6 Microsoft streams**. This preview is not authenticated tenant Message Center data. Enabled includes explicitly labeled successor/public-blog alternatives below. The Microsoft category is intentionally limited to security-focused streams; general product roadmaps and release announcements remain documented as reference-only. The Hacker News means the cybersecurity publication, not Y Combinator Hacker News; the latter was probed to resolve ambiguity but is not enabled. No duplicate Azure Security Center feed is manufactured from the Defender feed.
 
 | # | Requested source | Exact supplied homepage | Disposition | Working feed used by NFS Newsroom | Observed result / scope |
 |---|---|---|---|---|---|
@@ -63,7 +63,7 @@ All five remain marked as Microsoft-source feeds. Article categorization may sti
 
 ## Live backend verification
 
-The enabled catalog contains **21 feeds**, including **6 Microsoft streams** (the five original streams plus the community Message Center preview at `https://msmessagecenter.com/feed.xml`). Live article totals vary by publisher and refresh time; run `npm run test:live` for current results.
+The enabled catalog contains **25 feeds**, including **6 Microsoft streams** (the five original streams plus the community Message Center preview at `https://msmessagecenter.com/feed.xml`). Live article totals vary by publisher and refresh time; run `npm run test:live` for current results.
 
 `node --test test/news.test.js`: covers cache migration, 40-source concurrency/deadline, cloud/identity categorization, Microsoft source bucket behavior, MSRC-sized bounded bodies, malformed XML, HTTP failures, redirects, coalescing, seven-day stale retention, normalization and API static-path restrictions.
 
@@ -120,3 +120,7 @@ This includes rejected and duplicate candidates, not just enabled URLs. HTTP 200
 | https://techcommunity.microsoft.com/category/microsoft-security | HTTP 200; 861386 bytes; not parseable RSS/Atom | https://techcommunity.microsoft.com/category/microsoft-security |
 | https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoft-entra-blog | HTTP 200; 239433 bytes; 20 items; Microsoft Entra Blog articles | same |
 | https://www.microsoft.com/releasecommunications/api/v2/azure/rss | HTTP 200; 150909 bytes; 200 items; Azure service updates | same |
+| https://unit42.paloaltonetworks.com/feed/ | HTTP 200; 23885 bytes; 15 items; title: Unit 42 | https://unit42.paloaltonetworks.com/feed/ |
+| https://www.paloaltonetworks.com/blog/feed/ | HTTP 200; 101748 bytes; 10 items; title: Palo Alto Networks Blog | https://www.paloaltonetworks.com/blog/feed/ |
+| https://trustedsec.com/feed.rss | HTTP 200; 6945 bytes; 10 items; title: TrustedSec | https://trustedsec.com/feed.rss |
+| https://www.malwarebytes.com/blog/feed/index.xml | HTTP 200; 181845 bytes; 20 items; title: Malwarebytes | https://www.malwarebytes.com/blog/feed/index.xml |
