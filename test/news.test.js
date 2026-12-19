@@ -160,9 +160,9 @@ test('Microsoft feeds keep stronger cloud, identity and vulnerability signals ou
   assert.equal(article.category, 'vulnerabilities');
   assert.equal(article.sourceCategory, 'microsoft');
 });
-test('verified catalog contains 21 unique feeds with six Microsoft sources including Message Center preview', () => {
-  assert.equal(backend.FEEDS.length, 21);
-  assert.equal(new Set(backend.FEEDS.map(f=>f.name)).size,21);
+test('verified catalog contains 25 unique feeds with six Microsoft sources including Message Center preview', () => {
+  assert.equal(backend.FEEDS.length, 25);
+  assert.equal(new Set(backend.FEEDS.map(f=>f.name)).size,25);
   assert.deepEqual(
     backend.FEEDS.filter(f => f.category === 'microsoft').map(f => f.name),
     [
@@ -176,6 +176,10 @@ test('verified catalog contains 21 unique feeds with six Microsoft sources inclu
   );
   assert.ok(backend.FEEDS.some(f=>f.name==='MSRC Security Update Guide'));
   assert.ok(backend.FEEDS.some(f=>f.url==='https://msmessagecenter.com/feed.xml'));
+  assert.ok(backend.FEEDS.some(f=>f.url==='https://unit42.paloaltonetworks.com/feed/'));
+  assert.ok(backend.FEEDS.some(f=>f.url==='https://www.paloaltonetworks.com/blog/feed/'));
+  assert.ok(backend.FEEDS.some(f=>f.url==='https://trustedsec.com/feed.rss'));
+  assert.ok(backend.FEEDS.some(f=>f.url==='https://www.malwarebytes.com/blog/feed/index.xml'));
   assert.ok(backend.FEEDS.every(f=>f.url.startsWith('https://')));
 });
 test('default byte budget admits MSRC-sized feeds but stays bounded at 3 MB', async t => {

@@ -70,7 +70,7 @@ All pages have a top-right menu with Blog, Newsroom, and Toolbox. It works with 
 ## What It Includes
 
 - A New Frontier Security newsroom UI with front-page cards, cloud/identity-first filtering, search, and load-more browsing.
-- 21 reviewed public security feeds in `sources.js`, including six Microsoft-focused streams and a community Message Center RSS preview.
+- 25 reviewed public security feeds in `sources.js`, including six Microsoft-focused streams and a community Message Center RSS preview.
 - A paginated `/api/news` endpoint and compact `/api/search` headline search, with normalized metadata, source status, and cache timestamps.
 - Automatic feed loading, cached-story labels, and brief availability messages, with no manual refresh or retry controls. Publisher status and refresh timestamps remain available through the API.
 - Coverage pulse counts across the full catalog for the last 24 hours, including vulnerabilities. These are article volumes, not threat severity; Microsoft overlaps other topics.

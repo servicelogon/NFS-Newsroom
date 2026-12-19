@@ -91,5 +91,21 @@ export const FEEDS = Object.freeze([
     "name": "MS Message Center",
     "url": "https://msmessagecenter.com/feed.xml",
     "category": "microsoft"
+  },
+  {
+    "name": "Unit 42",
+    "url": "https://unit42.paloaltonetworks.com/feed/"
+  },
+  {
+    "name": "Palo Alto Networks Blog",
+    "url": "https://www.paloaltonetworks.com/blog/feed/"
+  },
+  {
+    "name": "TrustedSec",
+    "url": "https://trustedsec.com/feed.rss"
+  },
+  {
+    "name": "Malwarebytes",
+    "url": "https://www.malwarebytes.com/blog/feed/index.xml"
   }
 ].map(Object.freeze));
