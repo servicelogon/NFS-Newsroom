@@ -400,7 +400,7 @@ RDP to the server. Turn on clipboard sharing first if it's off: in Remote Deskto
 $t = Read-Host 'Paste the token' -AsSecureString
 [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($t)) |
   Set-Content C:\ClaudeAD\secrets\oauth.token -NoNewline
-icacls C:\ClaudeAD\secrets /grant 'INCOMCO\svc-claude$:(OI)(CI)R'
+icacls C:\ClaudeAD\secrets /grant 'CONTOSO\svc-claude$:(OI)(CI)R'
 (Get-Item C:\ClaudeAD\secrets\oauth.token).Length
 ```
 
