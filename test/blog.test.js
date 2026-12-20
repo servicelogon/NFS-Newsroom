@@ -185,8 +185,10 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(tools, /https:\/\/servicelogon.github.io\/PasskeyLookup\//);
   assert.match(tools, /https:\/\/servicelogon.github.io\/CAP-Evaluator\//);
   assert.match(tools, /https:\/\/servicelogon.github.io\/entra-auth-flow-visualizer\//);
-  assert.match(tools, /https:\/\/github.com\/servicelogon\/CAP-Evaluator/);
-  assert.match(tools, /https:\/\/github.com\/servicelogon\/entra-auth-flow-visualizer/);
+  assert.match(tools, /https:\/\/github\.com\/servicelogon\/CAP-Evaluator/);
+  assert.match(tools, /https:\/\/github\.com\/servicelogon\/entra-auth-flow-visualizer/);
+  assert.match(tools, /<p class="tool-guide"><a href="\/blog\/introducing-ca-gap-evaluator">Read the walkthrough<\/a><\/p>/);
+  assert.match(tools, /<div class="lookup-code"><span class="lookup-line">xxxxxxxx-xxxx-xxxx<\/span><span class="lookup-line">-xxxx-xxxxxxxxxxxx<\/span><\/div>/);
   assert.match(tools, /"title":"Entra Token Lab","href":"\/tools#entra-token-lab"/);
   assert.match(tools, /aria-label="Hit the trail \(opens in a new tab\)"/);
   assert.match(tools, /aria-label="Meet your passkey \(opens in a new tab\)"/);
@@ -302,6 +304,8 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(newsroom, /rel="canonical" href="https:\/\/nfs\.example\/newsroom"/);
   assert.match(newsroom, /id="nfs-search-index"/);
   assert.match(newsroom, /"href":"\/blog\/published"/);
+  assert.match(newsroom, /"tags":\["Identity","Cloud Security"\]/);
+  assert.match(newsroom, /"href":"\/blog\/tag\/cloud-security","description":"Tag archive"/);
   assert.match(searchIndexScript([{ slug: 'x', title: '<script>', description: 'note' }]), /\\u003cscript>/);
   assert.match(newsroom, /name="twitter:card" content="summary"/);
   assert.match(newsroom, /rel="icon" type="image\/png" sizes="32x32" href="\/assets\/favicon-32\.png\?v=[a-f0-9]{12}"/);

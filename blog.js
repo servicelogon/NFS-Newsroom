@@ -91,7 +91,7 @@ export function tagSlug(tag) {
 export function collectTags(posts) {
   const tags = new Map();
   for (const post of posts) {
-    for (const tag of post.tags) {
+    for (const tag of post.tags || []) {
       const slug = tagSlug(tag);
       if (!slug) continue;
       const label = String(tag).trim();
@@ -518,6 +518,8 @@ const TOOLBOX = [
     launchHref: 'https://servicelogon.github.io/CAP-Evaluator/',
     launchLabel: 'Check the gaps (opens in a new tab)',
     sourceHref: 'https://github.com/servicelogon/CAP-Evaluator',
+    guideHref: '/blog/introducing-ca-gap-evaluator',
+    guideLabel: 'Read the walkthrough',
   },
   {
     id: 'copilot-security-trail',
@@ -532,7 +534,7 @@ const TOOLBOX = [
     id: 'passkey-aaguid-lookup',
     title: 'Passkey AAGUID Lookup',
     description: 'Match an AAGUID to its passkey provider, or browse the directory.',
-    visual: `<div class="tool-visual lookup-visual" aria-hidden="true"><span class="lookup-prompt">AAGUID → PROVIDER</span><div class="lookup-code">xxxxxxxx-xxxx-xxxx<br>-xxxx-xxxxxxxxxxxx</div><span class="lookup-answer">A little less mystery.</span></div>`,
+    visual: `<div class="tool-visual lookup-visual" aria-hidden="true"><span class="lookup-prompt">AAGUID → PROVIDER</span><div class="lookup-code"><span class="lookup-line">xxxxxxxx-xxxx-xxxx</span><span class="lookup-line">-xxxx-xxxxxxxxxxxx</span></div><span class="lookup-answer">A little less mystery.</span></div>`,
     launchHref: 'https://servicelogon.github.io/PasskeyLookup/',
     launchLabel: 'Meet your passkey (opens in a new tab)',
     sourceHref: 'https://github.com/servicelogon/PasskeyLookup',
@@ -556,16 +558,29 @@ export const SITE_TOOLS = TOOLBOX.map(tool => ({
 }));
 
 function toolCard(tool) {
+  const guide = tool.guideHref && tool.guideLabel
+    ? `<p class="tool-guide"><a href="${escapeHtml(tool.guideHref)}">${escapeHtml(tool.guideLabel)}</a></p>`
+    : '';
   const note = tool.note ? `<p class="tool-note">${escapeHtml(tool.note)}</p>` : '';
-  return `<article class="tool-row" id="${escapeHtml(tool.id)}">${tool.visual}<div class="tool-copy"><h2>${escapeHtml(tool.title)}</h2><p>${escapeHtml(tool.description)}</p>${note}</div><div class="tool-actions"><a class="tool-launch btn btn-primary" href="${escapeHtml(tool.launchHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tool.launchLabel)}">Open</a><a class="source-link btn btn-ghost" href="${escapeHtml(tool.sourceHref)}" target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub (opens in a new tab)">Source</a></div></article>`;
+  return `<article class="tool-row" id="${escapeHtml(tool.id)}">${tool.visual}<div class="tool-copy"><h2>${escapeHtml(tool.title)}</h2><p>${escapeHtml(tool.description)}</p>${guide}${note}</div><div class="tool-actions"><a class="tool-launch btn btn-primary" href="${escapeHtml(tool.launchHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tool.launchLabel)}">Open</a><a class="source-link btn btn-ghost" href="${escapeHtml(tool.sourceHref)}" target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub (opens in a new tab)">Source</a></div></article>`;
 }
 
-// Published posts plus SITE_TOOLS. The client reads this JSON; news headlines
-// are merged in elsewhere and may include a `source` field.
+// Published posts, tag archives, and SITE_TOOLS. The client reads this JSON;
+// news headlines are merged in elsewhere and may include `source` and `category`.
 
 export function searchIndex(posts = []) {
   return {
-    posts: posts.map(post => ({ title: post.title, href: `/blog/${post.slug}`, description: post.description })),
+    posts: posts.map(post => ({
+      title: post.title,
+      href: `/blog/${post.slug}`,
+      description: post.description,
+      tags: Array.isArray(post.tags) ? post.tags : [],
+    })),
+    tags: collectTags(posts).map(tag => ({
+      title: tag.label,
+      href: `/blog/tag/${tag.slug}`,
+      description: 'Tag archive',
+    })),
     tools: SITE_TOOLS,
   };
 }

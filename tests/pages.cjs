@@ -1,5 +1,5 @@
 // Playwright: blog, post, tools, and newsroom layout at desktop and phone widths.
-const { chromium } = require('@playwright/test');
+const { chromium, devices } = require('@playwright/test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -174,7 +174,9 @@ const path = require('node:path');
       assert.equal(await page.locator('.command-palette').isVisible(), false);
     }
     await page.goto(base);
+    assert.equal(await page.locator('.search-toggle kbd').count(), 0, 'header search stays bare magnifying glass');
     await page.keyboard.press('Control+k');
+    assert.equal(await page.locator('.command-palette-dialog').evaluate(el => getComputedStyle(el).borderRadius), '0px');
     await page.locator('#command-palette-input').fill('passkey');
     assert.ok(await page.locator('.command-palette-group', { hasText: 'Tools' }).isVisible());
     assert.ok(await page.getByRole('option', { name: /Passkey AAGUID Lookup/ }).isVisible());
@@ -182,13 +184,59 @@ const path = require('node:path');
     assert.ok(await page.getByRole('option', { name: /CAP Evaluator/ }).isVisible());
     await page.locator('#command-palette-input').fill('entra token');
     assert.ok(await page.getByRole('option', { name: /Entra Token Lab/ }).isVisible());
+    await page.locator('#command-palette-input').fill('hardening');
+    assert.ok(await page.locator('.command-palette-group', { hasText: 'Posts' }).isVisible());
+    assert.ok(await page.getByRole('option', { name: /Entra Default Settings That You Should Change/ }).isVisible());
+    assert.ok(await page.locator('.command-palette-group', { hasText: 'Tags' }).isVisible());
+    assert.ok(await page.getByRole('option', { name: /Hardening\s*Tag archive/ }).isVisible());
     await page.locator('#command-palette-input').fill('palette cloud');
     await page.waitForFunction(() => [...document.querySelectorAll('.command-palette-group')].some(el => el.textContent === 'Newsroom'));
-    assert.ok(await page.getByRole('option', { name: /Palette cloud headline/ }).isVisible());
+    const newsOption = page.getByRole('option', { name: /Palette cloud headline/ });
+    assert.ok(await newsOption.isVisible());
+    assert.equal(await newsOption.locator('.command-palette-option-meta').textContent(), 'Fixture Wire · Cloud security');
     await page.locator('#command-palette-input').fill('Entra Default Settings');
     assert.ok(await page.locator('.command-palette-group', { hasText: 'Posts' }).isVisible());
     await page.keyboard.press('Enter');
     await page.waitForURL(/\/blog\/entra-default-settings-that-you-should-change$/);
+
+    // Touch devices hide keyboard hints in the command palette.
+    const coarseContext = await browser.newContext({ ...devices['iPhone 13'] });
+    const coarsePage = await coarseContext.newPage();
+    await coarsePage.goto(base);
+    await coarsePage.locator('.search-toggle').click();
+    assert.ok(await coarsePage.locator('.command-palette').isVisible());
+    assert.equal(await coarsePage.locator('.command-palette-hint').isVisible(), false);
+    await coarseContext.close();
+
+    // Mobile menu sets inert on siblings, traps Tab/Shift+Tab, restores inert on close, and exposes Search.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(base);
+    await page.locator('.site-menu summary').click();
+    await page.waitForFunction(() => document.querySelector('main')?.inert === true);
+    assert.deepEqual(await page.evaluate(() => ['.skip', '.brand', '.search-toggle', 'main', '.site-footer'].map(sel => document.querySelector(sel)?.inert)), [true, true, true, true, true]);
+    assert.equal(await page.locator('.site-menu nav a').count(), 3);
+    assert.ok(await page.locator('.site-menu nav button.mobile-menu-search').isVisible());
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      assert.ok(await page.locator('.site-menu').evaluate(el => el.contains(document.activeElement)), `focus stays in mobile menu after ${key}`);
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.site-menu').getAttribute('open'), null);
+    assert.deepEqual(await page.evaluate(() => ['.skip', '.brand', '.search-toggle', 'main', '.site-footer'].map(sel => document.querySelector(sel)?.inert)), [false, false, false, false, false]);
+    // Toggle-close also restores inert cleanly.
+    await page.locator('.site-menu summary').click();
+    await page.waitForFunction(() => document.querySelector('main')?.inert === true);
+    await page.locator('.site-menu summary').click();
+    await page.waitForFunction(() => document.querySelector('main')?.inert === false);
+    assert.deepEqual(await page.evaluate(() => ['.skip', '.brand', '.search-toggle', 'main', '.site-footer'].map(sel => document.querySelector(sel)?.inert)), [false, false, false, false, false]);
+    await page.locator('.site-menu summary').click();
+    await page.waitForFunction(() => document.querySelector('main')?.inert === true);
+    await page.locator('.mobile-menu-search').click();
+    assert.equal(await page.locator('.site-menu').getAttribute('open'), null);
+    assert.ok(await page.locator('.command-palette').isVisible());
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.command-palette').isVisible(), false);
+    assert.deepEqual(await page.evaluate(() => ['.skip', '.brand', '.search-toggle', 'main', '.site-footer'].map(sel => document.querySelector(sel)?.inert)), [false, false, false, false, false]);
     await page.setViewportSize({width:320, height:1000});
     await page.goto(base);
     await page.evaluate(() => localStorage.setItem('nfs-theme', 'light'));
@@ -280,6 +328,51 @@ const path = require('node:path');
     assert.equal(toolButtons.sourceWidth, toolButtons.openWidth);
     assert.equal(toolButtons.sourceBg, 'rgba(0, 0, 0, 0)');
     assert.equal(toolButtons.sourceColor, 'rgb(245, 245, 245)');
+    // Mobile <=700px places Open and Source side-by-side.
+    const mobileToolPair = await page.locator('.tool-actions').first().evaluate(row => {
+      const open = row.querySelector('.tool-launch').getBoundingClientRect();
+      const source = row.querySelector('.source-link').getBoundingClientRect();
+      return { sameRow: Math.abs(open.top - source.top) < 2, sideBySide: source.left > open.right };
+    });
+    assert.equal(mobileToolPair.sameRow, true, 'mobile Open and Source sit on the same row');
+    assert.equal(mobileToolPair.sideBySide, true, 'mobile Source sits to the right of Open');
+    // Companion guide link on CAP Evaluator.
+    const capGuide = page.locator('#cap-evaluator .tool-guide a');
+    assert.ok(await capGuide.isVisible());
+    assert.equal(await capGuide.getAttribute('href'), '/blog/introducing-ca-gap-evaluator');
+    assert.equal(await capGuide.textContent(), 'Read the walkthrough');
+    // 2-line lookup-code at intermediate desktop (1080px, 1000px) and mobile (390px, 320px).
+    for (const width of [1440, 1080, 1000, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const lookup = await page.locator('.lookup-code').evaluate(el => {
+        const lines = [...el.querySelectorAll('.lookup-line')];
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+        return {
+          count: lines.length,
+          singleLine: lines.every(line => line.getBoundingClientRect().height <= lineHeight * 1.4),
+          noOverflow: document.documentElement.scrollWidth <= innerWidth,
+        };
+      });
+      assert.equal(lookup.count, 2, `lookup-code has 2 spans at ${width}`);
+      assert.equal(lookup.singleLine, true, `lookup-code stays 2 lines without wrapping at ${width}`);
+      assert.equal(lookup.noOverflow, true, `tools page does not overflow at ${width}`);
+    }
+    // :target indicator adds Frontier-yellow left bar without tinting .tool-row.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(base + '/tools#entra-token-lab');
+    const targetState = await page.locator('#entra-token-lab').evaluate(el => {
+      const style = getComputedStyle(el);
+      const before = getComputedStyle(el, '::before');
+      return {
+        bg: style.backgroundColor,
+        barWidth: before.width,
+        barColor: before.backgroundColor,
+      };
+    });
+    assert.equal(targetState.bg, 'rgba(0, 0, 0, 0)', 'targeted tool-row remains transparent');
+    assert.equal(targetState.barWidth, '2px');
+    assert.equal(targetState.barColor, 'rgb(247, 255, 0)');
+    await page.setViewportSize({ width: 320, height: 1000 });
     for (const anchor of await page.locator('.tool-actions a').all()) {
       assert.match(await anchor.getAttribute('href'), /^https:\/\//);
       assert.match(await anchor.getAttribute('rel'), /noopener/);
