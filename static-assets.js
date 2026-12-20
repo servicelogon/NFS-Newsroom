@@ -19,7 +19,7 @@ const files = new Map([
   ['/assets/favicon-32.png', ['assets/favicon-32.png', 'image/png']],
   ['/assets/apple-touch-icon.png', ['assets/apple-touch-icon.png', 'image/png']],
 ]);
-for (const name of ['search.js', 'news-topics.js', 'coverage-pulse.js', 'dates.js', 'article-card.js', 'newsroom-filters.js', 'newsroom.js']) files.set(`/assets/${name}`, [`assets/${name}`, 'text/javascript; charset=utf-8']);
+for (const name of ['search.js', 'news-topics.js', 'news-sectors.js', 'coverage-pulse.js', 'dates.js', 'article-card.js', 'newsroom-filters.js', 'newsroom.js']) files.set(`/assets/${name}`, [`assets/${name}`, 'text/javascript; charset=utf-8']);
 files.set('/assets/newsroom.css', ['assets/newsroom.css', 'text/css; charset=utf-8']);
 for (const file of await readdir(join(ROOT, 'assets/fonts'), { withFileTypes: true })) {
   if (file.isFile() && /^[a-z0-9]+(?:-[a-z0-9]+)*\.woff2$/.test(file.name)) {

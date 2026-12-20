@@ -39,6 +39,8 @@ export function describeEmptyState({
   sources = [],
   loadError = '',
   hasQuery = false,
+  hasTopic = false,
+  hasSector = false,
   view = 'front-page',
 } = {}) {
   if (loading || visibleCount > 0) return null;
@@ -80,11 +82,19 @@ export function describeEmptyState({
     };
   }
 
+  const body = hasQuery
+    ? 'Try another search or browse all coverage.'
+    : hasSector && hasTopic
+      ? 'Try another topic or sector, or browse all coverage.'
+      : hasSector
+        ? 'Try another sector or browse all coverage.'
+        : 'Try another topic or browse all coverage.';
+
   return {
     kind: 'filter',
     eyebrow: 'No matching articles',
     title: 'No articles to show.',
-    body: hasQuery ? 'Try another search or browse all coverage.' : 'Try another topic or browse all coverage.',
+    body,
     reset: true,
   };
 }

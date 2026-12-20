@@ -1,4 +1,5 @@
 import { TOPIC_BY_ID, isMessageCenterStory, MESSAGE_CENTER_IMAGE } from './news-topics.js';
+import { primarySpecificSector } from './news-sectors.js';
 import { formatTimestamp } from './dates.js';
 
 const safeUrl = value => {
@@ -64,6 +65,13 @@ export function createArticleCard(story, { frontPage = false, lead = false, sour
   const tag = document.createElement('span');
   tag.className = 'topic';
   tag.textContent = topic.name;
+  const specificSector = primarySpecificSector(story);
+  const sectorTag = specificSector ? (() => {
+    const el = document.createElement('span');
+    el.className = 'story-sector';
+    el.textContent = specificSector.name;
+    return el;
+  })() : null;
   const date = storyTime(story.publishedAt);
   const publisher = document.createElement('span');
   publisher.className = 'story-source';
@@ -82,7 +90,7 @@ export function createArticleCard(story, { frontPage = false, lead = false, sour
   copy.className = 'story-copy';
   const meta = document.createElement('div');
   meta.className = 'story-meta';
-  meta.append(publisher, tag, ...badges);
+  meta.append(publisher, tag, ...(sectorTag ? [sectorTag] : []), ...badges);
   copy.append(date, heading);
   if (lead && story.summary) {
     const deck = document.createElement('p');

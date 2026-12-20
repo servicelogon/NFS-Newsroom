@@ -38,12 +38,49 @@ test('bounded pages preserve full coverage, front-page stories, topic counts and
   assert.equal((await get('/api/search?query=Story')).articles.length, 20);
   const refresh = await fetch(base + '/api/news?refresh=1');
   assert.equal(refresh.headers.get('cache-control'), 'no-store');
-  for (const query of ['limit=101', 'limit=0', 'limit=-1', 'offset=1.2', 'offset=100001', 'topic=bad', 'microsoftFilter=bad', 'refresh=0', 'query=' + 'x'.repeat(201), 'topic=cloud&topic=identity', 'url=https://example.com']) {
+  for (const query of ['limit=101', 'limit=0', 'limit=-1', 'offset=1.2', 'offset=100001', 'topic=bad', 'sector=bad', 'sector=healthcare&sector=finance', 'microsoftFilter=bad', 'refresh=0', 'query=' + 'x'.repeat(201), 'topic=cloud&topic=identity', 'url=https://example.com']) {
     const response = await fetch(base + '/api/news?' + query);
     assert.equal(response.status, 400, query);
     assert.equal(response.headers.get('cache-control'), 'no-store');
   }
   assert.equal((await fetch(base + '/api/search?url=https://example.com')).status, 400);
+});
+
+test('sector filtering supports combined topic + sector, topic-scoped sectorCounts, and legacy cache backfill', async t => {
+  const now = new Date().toISOString();
+  const articles = [
+    { id: 'h1', title: 'Regional hospital network hit by ransomware', summary: 'Patient records exposed', url: 'https://example.com/h1', source: 'Wire', category: 'incidents', publishedAt: now },
+    { id: 'f1', title: 'Credit union payment processor breach', summary: 'Online banking disrupted', url: 'https://example.com/f1', source: 'Wire', category: 'incidents', publishedAt: now, sectors: ['finance'] },
+    { id: 'g1', title: 'CISA ICS advisory for water utilities', summary: 'SCADA flaw patched', url: 'https://example.com/g1', source: 'CISA Advisories', category: 'vulnerabilities', publishedAt: now },
+    { id: 'c1', title: 'Chrome zero-day patched', summary: 'Emergency update', url: 'https://example.com/c1', source: 'Wire', category: 'vulnerabilities', publishedAt: now },
+  ];
+  const server = createAppServer({ service: { getNews: async () => ({ articles, sources: [], updatedAt: now, checkedAt: now }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const get = async path => (await fetch(base + path)).json();
+
+  const all = await get('/api/news');
+  assert.equal(all.sectorCounts.all, 4);
+  assert.equal(all.sectorCounts.healthcare, 1);
+  assert.equal(all.sectorCounts.finance, 1);
+  assert.equal(all.sectorCounts['critical-infra'], 1);
+  assert.equal(all.sectorCounts['cross-sector'], 1);
+  assert.deepEqual(all.articles.find(a => a.id === 'h1').sectors, ['healthcare']);
+  assert.deepEqual(all.articles.find(a => a.id === 'g1').sectors, ['critical-infra']);
+
+  const healthIncidents = await get('/api/news?topic=incidents&sector=healthcare');
+  assert.deepEqual(healthIncidents.articles.map(a => a.id), ['h1']);
+  assert.equal(healthIncidents.total, 1);
+  assert.equal(healthIncidents.sectorCounts.all, 2);
+  assert.equal(healthIncidents.sectorCounts.healthcare, 1);
+  assert.equal(healthIncidents.sectorCounts.finance, 1);
+  assert.equal(healthIncidents.sectorCounts['critical-infra'], 0);
+
+  const emptyCombo = await get('/api/news?topic=vulnerabilities&sector=healthcare');
+  assert.equal(emptyCombo.articles.length, 0);
+  assert.equal(emptyCombo.total, 0);
+  assert.equal(emptyCombo.sectorCounts['critical-infra'], 1);
 });
 
 test('Microsoft server filters exclude CVEs and distinguish community previews', async t => {

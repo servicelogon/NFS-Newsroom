@@ -75,6 +75,25 @@ test('describeEmptyState keeps filter empty separate from source outages', () =>
   });
   assert.equal(quiet.kind, 'empty');
   assert.match(quiet.body, /no stories/i);
+
+  const sectorOnly = describeEmptyState({
+    articleCount: 5,
+    visibleCount: 0,
+    hasSector: true,
+    view: 'briefing',
+  });
+  assert.equal(sectorOnly.kind, 'filter');
+  assert.match(sectorOnly.body, /another sector/i);
+
+  const combined = describeEmptyState({
+    articleCount: 5,
+    visibleCount: 0,
+    hasTopic: true,
+    hasSector: true,
+    view: 'briefing',
+  });
+  assert.equal(combined.kind, 'filter');
+  assert.match(combined.body, /topic or sector/i);
 });
 
 test('front-page status repeats the visible empty state instead of a zero count', () => {

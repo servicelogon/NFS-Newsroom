@@ -8,15 +8,19 @@
       <div class="coverage-pulse-band">
         <div class="coverage-pulse-copy">
           <p id="coverage-pulse-lead" class="coverage-pulse-lead" hidden></p>
-          <div id="coverage-pulse-strip" class="coverage-pulse-strip" role="group" aria-label="Topic filters"></div>
+          <div class="filter-row">
+            <span class="filter-row-label" aria-hidden="true">Category</span>
+            <div id="coverage-pulse-strip" class="coverage-pulse-strip" role="group" aria-label="Topic filters"><button class="btn btn-ghost filter-pill coverage-pulse-all" id="pulse-all-coverage" type="button" aria-pressed="true">All coverage</button></div>
+          </div>
+          <div id="sector-filter-row" class="filter-row" hidden>
+            <span class="filter-row-label" aria-hidden="true">Sector</span>
+            <div id="sector-filter-strip" class="sector-filter-strip" role="group" aria-label="Sector filters"></div>
+          </div>
         </div>
         <span class="newsroom-globe-home"><button type="button" class="newsroom-globe-control" aria-label="Open coverage dashboard" aria-expanded="false" aria-controls="watch"><canvas class="newsroom-globe" width="200" height="200" aria-hidden="true"></canvas></button></span>
       </div>
-      <p class="coverage-pulse-note">Select a topic to filter. Numbers = daily article volume for that category. Microsoft coverage overlaps other topics.</p>
+      <p class="coverage-pulse-note">Select a category or sector to filter. Category numbers show 24-hour volume; Microsoft coverage overlaps other topics.</p>
     </div>
-    <nav class="coverage-switch" aria-label="Browse coverage">
-      <button class="text-choice" id="pulse-all-coverage" type="button" aria-pressed="true">All coverage</button>
-    </nav>
     <div class="newsroom-toolbar">
       <div class="briefing-bar" id="briefing-bar">
         <h2 id="section-title">Latest coverage</h2>
