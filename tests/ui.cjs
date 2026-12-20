@@ -8,11 +8,15 @@ const assert = require('node:assert/strict');
     id: String(i), title: i === 104 ? 'Rare searchable token report' : `Fixture ${i} ${i % 2 ? 'identity' : 'cloud'} headline`,
     url: `https://example.com/${i}`, source: `Publisher ${i % 4}`, publishedAt: new Date(now - i * 3600000).toISOString(),
     summary: 'A cloud and identity security excerpt.', category: i === 104 ? 'vulnerabilities' : i % 2 ? 'identity' : 'cloud', topicScore: 0.8,
+    sectors: i === 104 ? ['critical-infra'] : ['cross-sector'],
   }));
-  articles[2] = { ...articles[2], title: 'Fixture Entra update', source: 'Microsoft Entra Blog', category: 'identity' };
-  articles[3] = { ...articles[3], title: 'MC123456 — Fixture admin center update', source: 'MS Message Center', category: 'microsoft' };
-  articles[4] = { ...articles[4], title: 'CVE-2026-1234 advisory', source: 'Microsoft Entra Blog', category: 'vulnerabilities' };
-  articles[6] = { ...articles[6], title: 'Fixture Copilot identity token theft', category: 'ai' };
+  articles[2] = { ...articles[2], title: 'Fixture Entra update', source: 'Microsoft Entra Blog', category: 'identity', sectors: ['government'] };
+  articles[3] = { ...articles[3], title: 'MC123456 — Fixture admin center update', source: 'MS Message Center', category: 'microsoft', sectors: ['cross-sector'] };
+  articles[4] = { ...articles[4], title: 'CVE-2026-1234 advisory', source: 'Microsoft Entra Blog', category: 'vulnerabilities', sectors: ['cross-sector'] };
+  articles[6] = { ...articles[6], title: 'Fixture Copilot identity token theft', category: 'ai', sectors: ['cross-sector'] };
+  articles[7] = { ...articles[7], title: 'Regional hospital network ransomware incident', category: 'incidents', sectors: ['healthcare'] };
+  articles[8] = { ...articles[8], title: 'Credit union payment processor breach', category: 'incidents', sectors: ['finance'] };
+  articles[9] = { ...articles[9], title: 'National retail chain customer data leak', category: 'incidents', sectors: ['private'] };
   articles[0].imageUrl = 'https://example.com/advisory.jpg';
   articles[1].imageUrl = 'https://example.com/advisory.jpg';
   articles[0].stale = true;
@@ -48,6 +52,7 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#feed .skeleton-story')).toHaveCount(0);
     await expect(page.locator('#feed > .story')).toHaveCount(40);
     await expect(page.locator('#pulse-all-coverage')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#sector-filter-strip [data-sector="all"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: 'Front page' })).toHaveCount(0);
     const cardImage = page.locator('.story-media img').first();
     assert.equal(await cardImage.getAttribute('alt'), await cardImage.evaluate(img => img.closest('article').querySelector('h2').textContent));
@@ -63,62 +68,51 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#news-error')).toBeHidden();
     await expect(page.locator('#feed .stale-badge').first()).toHaveText('Cached story');
     await expect(page.locator('#coverage-pulse [data-topic]')).toHaveCount(8);
+    await expect(page.locator('#sector-filter-strip [data-sector]')).toHaveCount(7);
     await expect(page.locator('#topic-select')).toHaveCount(0);
     await expect(page.locator('#coverage-pulse summary, .pulse-icon, .coverage-pulse-panel')).toHaveCount(0);
     await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
+    await expect(page.locator('#sector-filter-strip')).toBeVisible();
+
     const pulseBand = await page.evaluate(() => {
       const lead = document.querySelector('#coverage-pulse-lead').getBoundingClientRect();
       const strip = document.querySelector('#coverage-pulse-strip').getBoundingClientRect();
+      const sectorStrip = document.querySelector('#sector-filter-strip').getBoundingClientRect();
       const globe = document.querySelector('.newsroom-globe').getBoundingClientRect();
-      const chips = [...document.querySelectorAll('#coverage-pulse-strip [data-topic]')].map(chip => {
-        const rect = chip.getBoundingClientRect();
-        const count = chip.querySelector('.coverage-pulse-chip-count').getBoundingClientRect();
-        const label = chip.querySelector('.coverage-pulse-chip-label').getBoundingClientRect();
-        return {
-          left: rect.left, right: rect.right, width: rect.width,
-          countCenter: (count.left + count.right) / 2, labelCenter: (label.left + label.right) / 2,
-        };
+      const pills = [...document.querySelectorAll('#coverage-pulse-strip .filter-pill, #sector-filter-strip .filter-pill')].map(pill => {
+        const rect = pill.getBoundingClientRect();
+        const style = getComputedStyle(pill);
+        return { radius: style.borderRadius, height: rect.height, width: rect.width };
       });
-      const gap = chips.length > 1 ? chips[1].left - chips[0].right : 0;
-      const gaps = chips.slice(1).map((chip, index) => chip.left - chips[index].right);
       return {
-        leadLeft: lead.left, leadTop: lead.top, stripLeft: strip.left, stripBottom: strip.bottom,
-        globeLeft: globe.left, globeRight: globe.right, globeMid: (globe.top + globe.bottom) / 2,
-        globeWidth: globe.width, stripRight: strip.right, gap, gaps, chips,
+        leadLeft: lead.left, leadTop: lead.top, stripLeft: strip.left, stripRight: strip.right,
+        sectorLeft: sectorStrip.left, sectorBottom: sectorStrip.bottom,
+        globeLeft: globe.left, globeRight: globe.right, globeWidth: globe.width,
         bandRight: document.querySelector('.coverage-pulse-band').getBoundingClientRect().right,
+        pills,
       };
     });
-    assert.ok(Math.abs(pulseBand.stripLeft - pulseBand.leadLeft) < 2, 'category counts stay left-aligned with the coverage line');
-    assert.ok(pulseBand.gap > 0 && pulseBand.gap < 48, `category counts sit close together (${pulseBand.gap}px)`);
-    assert.ok(pulseBand.gaps.every(g => Math.abs(g - pulseBand.gap) < 1), 'category count items are evenly spaced');
-    assert.ok(pulseBand.chips.every(chip => Math.abs(chip.countCenter - chip.labelCenter) < 1.5), 'each desktop count centers over its label');
-    assert.ok(pulseBand.globeLeft >= pulseBand.stripRight - 1, 'the globe sits to the right of the counts');
-    assert.ok(pulseBand.globeMid > pulseBand.leadTop && pulseBand.globeMid < pulseBand.stripBottom, 'the globe shares the line with the coverage label and the counts');
-    assert.ok(pulseBand.globeWidth >= 140, 'the globe is larger than the previous mark');
+    assert.ok(Math.abs(pulseBand.stripLeft - pulseBand.leadLeft) < 2, 'category pills align with the coverage lead');
+    assert.ok(Math.abs(pulseBand.sectorLeft - pulseBand.leadLeft) < 2, 'sector pills align with the coverage lead');
+    assert.ok(pulseBand.globeLeft >= pulseBand.stripRight - 1, 'the globe sits to the right of the filter pills');
+    assert.ok(pulseBand.globeWidth >= 140, 'the globe keeps its desktop size');
     assert.ok(pulseBand.bandRight - pulseBand.globeRight < 2, 'the globe is right-aligned');
+    assert.ok(pulseBand.pills.every(p => p.radius === '999px' && p.height >= 44), 'every category and sector button is a >=44px rounded pill');
     await expect(page.locator('#coverage-pulse [data-topic="vulnerabilities"]')).toBeVisible();
-    await expect(page.locator('.coverage-pulse-note')).toHaveText('Select a topic to filter. Numbers = daily article volume for that category. Microsoft coverage overlaps other topics.');
+    await expect(page.locator('.coverage-pulse-note')).toHaveText('Select a category or sector to filter. Category numbers show 24-hour volume; Microsoft coverage overlaps other topics.');
     await expect(page.locator('#coverage-pulse-strip')).toHaveAttribute('aria-label', 'Topic filters');
-    assert.ok(await page.locator('#pulse-all-coverage').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 28));
-    assert.equal(await page.locator('.coverage-switch').evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
+    await expect(page.locator('#sector-filter-strip')).toHaveAttribute('aria-label', 'Sector filters');
+    assert.equal(await page.locator('.newsroom-toolbar').evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
+
     const pulseStyle = await page.evaluate(() => {
-      const hexToRgb = {};
-      const labels = {};
+      const dots = {};
       for (const chip of document.querySelectorAll('#coverage-pulse-strip [data-topic]')) {
-        const label = chip.querySelector('.coverage-pulse-chip-label');
-        const style = getComputedStyle(label);
-        labels[chip.dataset.topic] = {
+        dots[chip.dataset.topic] = {
           hex: getComputedStyle(chip).getPropertyValue('--topic-color').trim().toLowerCase(),
-          color: style.color,
-          weight: Number(style.fontWeight),
-          decoration: style.textDecorationLine,
+          dotBg: getComputedStyle(chip.querySelector('.filter-pill-dot')).backgroundColor,
         };
       }
-      for (const tag of document.querySelectorAll('.story .topic')) {
-        const hex = getComputedStyle(tag.closest('article')).getPropertyValue('--topic-color').trim().toLowerCase();
-        hexToRgb[hex] = getComputedStyle(tag).color;
-      }
-      return { labels, hexToRgb };
+      return dots;
     });
     const expectedPulseColors = {
       cloud: '#3b82f6',
@@ -131,16 +125,61 @@ const assert = require('node:assert/strict');
       microsoft: '#6366f1',
     };
     for (const [id, hex] of Object.entries(expectedPulseColors)) {
-      assert.equal(pulseStyle.labels[id]?.hex, hex, `${id} uses the feed tag palette`);
-      assert.ok(pulseStyle.labels[id]?.weight >= 700, `${id} pulse label is bold until selected`);
-      assert.equal(pulseStyle.labels[id]?.decoration, 'none', `${id} label is not underlined`);
-      if (pulseStyle.hexToRgb[hex]) {
-        assert.equal(pulseStyle.labels[id].color, pulseStyle.hexToRgb[hex], `${id} matches feed tag color`);
-      }
+      assert.equal(pulseStyle[id]?.hex, hex, `${id} keeps the feed tag palette`);
+      assert.notEqual(pulseStyle[id]?.dotBg, 'rgba(0, 0, 0, 0)', `${id} renders a visible topic dot`);
     }
     await page.keyboard.press('Escape');
     await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
     await expect(page.locator('#coverage-pulse [data-topic]')).toHaveCount(8);
+
+    // Combined topic + sector filtering, toggle-off preservation, URL persistence, and empty-state reset.
+    await page.locator('#sector-filter-strip [data-sector="healthcare"]').click();
+    await expect(page.locator('#sector-filter-strip [data-sector="healthcare"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#section-title')).toHaveText('Healthcare');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    await expect(page.locator('#feed .story h2')).toHaveText('Regional hospital network ransomware incident');
+    await expect(page.locator('#feed .story-sector')).toHaveText('Healthcare');
+    assert.equal(new URL(page.url()).search, '?sector=healthcare');
+
+    await page.locator('#coverage-pulse [data-topic="incidents"]').click();
+    await expect(page.locator('#section-title')).toHaveText('Incidents · Healthcare');
+    await expect(page.locator('#briefing-status')).toHaveText('Showing Incidents in Healthcare, 1 article.');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    assert.equal(new URL(page.url()).search, '?topic=incidents&sector=healthcare');
+    // Topic-scoped sectorCounts update for Incidents (3 incidents total: healthcare, finance, private).
+    await expect(page.locator('#sector-filter-strip [data-sector="all"] .filter-pill-count')).toHaveText('3');
+    await expect(page.locator('#sector-filter-strip [data-sector="finance"] .filter-pill-count')).toHaveText('1');
+    await expect(page.locator('#sector-filter-strip [data-sector="government"] .filter-pill-count')).toHaveText('0');
+
+    // Clicking a 0-count combination triggers the combined empty state and reset clears both filters.
+    await page.locator('#sector-filter-strip [data-sector="government"]').click();
+    await expect(page.locator('#empty')).toBeVisible();
+    await expect(page.locator('#empty [data-empty-copy]')).toContainText('topic or sector');
+    await page.locator('#reset').click();
+    await expect(page.locator('#section-title')).toHaveText('Latest coverage');
+    await expect(page.locator('#pulse-all-coverage')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#sector-filter-strip [data-sector="all"]')).toHaveAttribute('aria-pressed', 'true');
+    assert.equal(new URL(page.url()).search, '');
+
+    // Toggling off an active topic preserves the active sector; toggling off sector preserves topic.
+    await page.locator('#coverage-pulse [data-topic="incidents"]').click();
+    await page.locator('#sector-filter-strip [data-sector="finance"]').click();
+    await expect(page.locator('#section-title')).toHaveText('Incidents · Finance');
+    await page.locator('#coverage-pulse [data-topic="incidents"]').click();
+    await expect(page.locator('#section-title')).toHaveText('Finance');
+    await expect(page.locator('#sector-filter-strip [data-sector="finance"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#sector-filter-strip [data-sector="finance"]').click();
+    await expect(page.locator('#section-title')).toHaveText('Latest coverage');
+    await expect(page.locator('#feed > .story')).toHaveCount(40);
+
+    // Direct URL load with combined topic + sector.
+    await page.goto(base + '/newsroom?topic=incidents&sector=private');
+    await expect(page.locator('#section-title')).toHaveText('Incidents · Private sector');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    await expect(page.locator('#feed .story h2')).toHaveText('National retail chain customer data leak');
+    await page.locator('#sector-filter-strip [data-sector="all"]').click();
+    await page.locator('#pulse-all-coverage').click();
+    await expect(page.locator('#feed > .story')).toHaveCount(40);
 
     // A single DOM ordering is preserved at every breakpoint.
     const desktopOrder = await page.locator('#feed > .story').evaluateAll(nodes => nodes.map(node => node.dataset.articleId));
@@ -150,33 +189,26 @@ const assert = require('node:assert/strict');
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `controls fit at ${width}px`);
-      const figures = await page.locator('#coverage-pulse-strip').boundingBox();
-      assert.ok(figures.x >= 0 && figures.x + figures.width <= width + 1, `pulse figures fit at ${width}px`);
-      const pulseFit = await page.locator('#coverage-pulse-strip').evaluate(strip => {
-        const style = getComputedStyle(strip);
-        const boxes = [...strip.querySelectorAll('[data-topic]')].map(node => {
+      for (const selector of ['#coverage-pulse-strip', '#sector-filter-strip']) {
+        const stripBox = await page.locator(selector).boundingBox();
+        assert.ok(stripBox.x >= 0 && stripBox.x + stripBox.width <= width + 1, `${selector} fits at ${width}px`);
+        const boxes = await page.locator(`${selector} .filter-pill`).evaluateAll(nodes => nodes.map(node => {
           const rect = node.getBoundingClientRect();
           return { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom, w: rect.width, h: rect.height };
-        });
-        return { columnGap: style.columnGap, rowGap: parseFloat(style.rowGap), boxes };
-      });
-      assert.equal(pulseFit.columnGap, '16px', `column gap stays 16px at ${width}px`);
-      assert.ok(pulseFit.rowGap <= 12, `row gap stays within 12px at ${width}px`);
-      for (const box of pulseFit.boxes) {
-        assert.ok(box.w >= 44 && box.h >= 44, `pulse hit box is ${box.w}x${box.h} at ${width}px`);
-        assert.ok(Math.abs(box.w - pulseFit.boxes[0].w) < 1, `pulse columns stay equal width at ${width}px`);
-      }
-      const rowXs = [...new Set(pulseFit.boxes.map(box => Math.round(box.x)))];
-      assert.ok(rowXs.length <= 2, `pulse rows stay aligned in consistent columns at ${width}px (${rowXs.join(', ')})`);
-      for (let i = 0; i < pulseFit.boxes.length; i++) {
-        for (let j = i + 1; j < pulseFit.boxes.length; j++) {
-          const a = pulseFit.boxes[i];
-          const b = pulseFit.boxes[j];
-          const overlap = a.x < b.right - 0.5 && b.x < a.right - 0.5 && a.y < b.bottom - 0.5 && b.y < a.bottom - 0.5;
-          assert.equal(overlap, false, `pulse hit boxes overlap at ${width}px`);
+        }));
+        for (const box of boxes) {
+          assert.ok(box.w >= 44 && box.h >= 44, `${selector} hit box is ${box.w}x${box.h} at ${width}px`);
+          assert.ok(box.right <= width + 1, `${selector} pill stays inside viewport at ${width}px`);
+        }
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            const overlap = a.x < b.right - 0.5 && b.x < a.right - 0.5 && a.y < b.bottom - 0.5 && b.y < a.bottom - 0.5;
+            assert.equal(overlap, false, `${selector} pills overlap at ${width}px`);
+          }
         }
       }
-      if (process.env.SCREENSHOTS && width === 390) await page.screenshot({ path: '/tmp/nfs-controls-expanded-390.png' });
       await page.locator('#coverage-pulse [data-topic="vulnerabilities"]').click();
       await expect(page.locator('#feed > .story')).toHaveCount(2);
       await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
@@ -188,7 +220,6 @@ const assert = require('node:assert/strict');
       await expect(page.locator('#feed > .story')).toHaveCount(40);
       await expect(page.locator('#pulse-all-coverage')).toHaveAttribute('aria-pressed', 'true');
     }
-    if (process.env.SCREENSHOTS) await page.screenshot({ path: '/tmp/nfs-controls-collapsed-390.png' });
     assert.deepEqual(await page.locator('#feed > .story').evaluateAll(nodes => nodes.map(node => node.dataset.articleId)), desktopOrder);
     const positions = await page.locator('#feed > .story').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
     assert.ok(positions.every((top, i) => i === 0 || top > positions[i - 1]), 'mobile visual order follows the ranked DOM');
@@ -384,73 +415,21 @@ const assert = require('node:assert/strict');
     snapshot = previousSnapshot;
     await emptyWatch.close();
 
-    // Coverage counts read as filters: hover underline, selection, dimming, toggle, and hit area.
+    // Rounded category pills: hover/focus globe preview, active primary fill, toggle, and focus ring.
     const pulsePage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await pulsePage.goto(base + '/newsroom');
     const operations = pulsePage.locator('#coverage-pulse [data-topic="operations"]');
     const cloudChip = pulsePage.locator('#coverage-pulse [data-topic="cloud"]');
     await expect(operations).toBeVisible();
     await expect(pulsePage.getByRole('group', { name: 'Topic filters' })).toBeVisible();
+    await expect(pulsePage.getByRole('group', { name: 'Sector filters' })).toBeVisible();
     const chipCount = async id => (await pulsePage.locator(`#coverage-pulse [data-topic="${id}"] .coverage-pulse-chip-count`).innerText()).trim();
     const identityCount = await chipCount('identity');
     const operationsCount = await chipCount('operations');
-    await expect(pulsePage.locator('#coverage-pulse [data-topic="identity"]')).toHaveAttribute('aria-label', `Filter briefing to Identity, ${identityCount} articles`);
-    await expect(operations).toHaveAttribute('aria-label', `Filter briefing to Operations, ${operationsCount} articles`);
-    const underlineRule = await pulsePage.evaluate(() => {
-      let hover = false;
-      let outside = false;
-      const visit = (rules, inHover) => {
-        for (const rule of rules) {
-          if (rule instanceof CSSMediaRule) visit([...rule.cssRules], inHover || /\(hover:\s*hover\)/.test(rule.conditionText));
-          else if (String(rule.selectorText || '').includes('coverage-pulse-chip-count::after') && String(rule.style?.transform || '') === 'scaleX(0)') {
-            if (inHover && /180ms/.test(rule.style.transition || '')) hover = true;
-            if (!inHover) outside = true;
-          }
-        }
-      };
-      for (const sheet of document.styleSheets) {
-        try { visit([...sheet.cssRules], false); } catch { /* cross-origin sheet */ }
-      }
-      return { hover, outside };
-    });
-    assert.equal(underlineRule.hover, true, 'the number underline grows only inside hover media');
-    assert.equal(underlineRule.outside, false, 'the hover underline is not declared outside hover media');
-    const hitLayer = await cloudChip.evaluate(el => {
-      const before = getComputedStyle(el, '::before');
-      const rect = el.getBoundingClientRect();
-      return { content: before.content, position: before.position, top: before.top, width: rect.width, height: rect.height };
-    });
-    assert.equal(hitLayer.content, '""');
-    assert.equal(hitLayer.position, 'absolute');
-    assert.equal(hitLayer.top, '0px');
-    assert.ok(hitLayer.width >= 44 && hitLayer.height >= 44, `desktop hit box is ${hitLayer.width}x${hitLayer.height}`);
+    await expect(pulsePage.locator('#coverage-pulse [data-topic="identity"]')).toHaveAttribute('aria-label', `Filter briefing to Identity, ${identityCount} articles in the last 24 hours`);
+    await expect(operations).toHaveAttribute('aria-label', `Filter briefing to Operations, ${operationsCount} articles in the last 24 hours`);
     assert.equal(await cloudChip.evaluate(el => getComputedStyle(el).cursor), 'pointer');
-    const resting = await cloudChip.locator('.coverage-pulse-chip-count').evaluate(el => ({
-      transform: getComputedStyle(el, '::after').transform,
-      label: getComputedStyle(el.parentElement.querySelector('.coverage-pulse-chip-label')).color,
-      count: getComputedStyle(el).color,
-    }));
-    assert.ok(resting.transform.startsWith('matrix(0,'), `resting underline is hidden (${resting.transform})`);
-    await cloudChip.hover();
-    await expect.poll(() => cloudChip.locator('.coverage-pulse-chip-count').evaluate(el => getComputedStyle(el, '::after').transform)).toMatch(/^matrix\(1,/);
-    const hovered = await cloudChip.locator('.coverage-pulse-chip-count').evaluate(el => {
-      const after = getComputedStyle(el, '::after');
-      return {
-        height: after.height,
-        opacity: after.opacity,
-        label: getComputedStyle(el.parentElement.querySelector('.coverage-pulse-chip-label')).color,
-        count: getComputedStyle(el).color,
-      };
-    });
-    assert.equal(hovered.height, '2px');
-    assert.equal(hovered.opacity, '0.6');
-    assert.equal(hovered.label, resting.label, 'hover leaves the label color alone');
-    assert.equal(hovered.count, resting.count, 'hover leaves the number color alone');
-    await pulsePage.mouse.down();
-    await expect.poll(() => cloudChip.locator('.coverage-pulse-chip-count').evaluate(el => getComputedStyle(el).opacity)).toBe('0.7');
-    await pulsePage.mouse.move(0, 0);
-    await pulsePage.mouse.up();
-    await cloudChip.evaluate(button => button.blur());
+    assert.equal(await cloudChip.evaluate(el => getComputedStyle(el).borderRadius), '999px');
     const still = await pulsePage.locator('.newsroom-globe').evaluate(canvas => canvas.toDataURL());
     await pulsePage.waitForTimeout(280);
     assert.notEqual(await pulsePage.locator('.newsroom-globe').evaluate(canvas => canvas.toDataURL()), still, 'the globe is turning, so a hover preview can fade');
@@ -480,7 +459,7 @@ const assert = require('node:assert/strict');
       return { width: style.outlineWidth, offset: style.outlineOffset, color: style.outlineColor };
     });
     assert.equal(outline.width, '2px');
-    assert.equal(outline.offset, '4px');
+    assert.equal(outline.offset, '3px');
     assert.equal(outline.color, 'rgb(247, 255, 0)');
     await pulsePage.evaluate(() => document.activeElement?.blur());
     const touched = await pulsePage.evaluate(() => {
@@ -490,70 +469,34 @@ const assert = require('node:assert/strict');
     assert.equal(touched, '', 'touch does not preview a meridian');
     await operations.click();
     await expect(operations).toHaveAttribute('aria-pressed', 'true');
-    await expect(operations).toHaveAttribute('aria-label', `Operations filter on, ${operationsCount} articles. Activate to clear.`);
+    await expect(operations).toHaveAttribute('aria-label', `Operations filter on, ${operationsCount} articles in the last 24 hours. Activate to clear.`);
     await expect(pulsePage.locator('#section-title')).toHaveText('Security operations');
-    await expect(pulsePage.locator('#briefing-status')).toHaveText(`Showing Operations, ${operationsCount} articles.`);
+    await expect(pulsePage.locator('#briefing-status')).toHaveText('Showing Operations, 0 articles.');
     await expect(pulsePage.locator('.newsroom-globe')).toHaveAttribute('data-globe-topic', 'operations');
     await expect(pulsePage.locator('.newsroom-globe')).toHaveAttribute('data-globe-meridian', '6');
-    const selected = await operations.locator('.coverage-pulse-chip-count').evaluate(el => {
-      const after = getComputedStyle(el, '::after');
-      const label = getComputedStyle(el.parentElement.querySelector('.coverage-pulse-chip-label'));
-      return {
-        height: after.height, opacity: after.opacity, width: parseFloat(after.width), host: el.getBoundingClientRect().width,
-        duration: after.transitionDuration, count: getComputedStyle(el).color, weight: Number(label.fontWeight), decoration: label.textDecorationLine,
-      };
-    });
-    assert.equal(selected.height, '3px');
-    assert.equal(selected.opacity, '1');
-    assert.ok(Math.abs(selected.width - selected.host) < 1, 'selected underline matches the number width');
-    assert.equal(selected.duration, '0s');
-    assert.equal(selected.count, 'rgb(245, 245, 245)');
-    assert.equal(selected.weight, 600);
-    assert.equal(selected.decoration, 'none');
-    await expect.poll(() => cloudChip.evaluate(el => getComputedStyle(el.querySelector('.coverage-pulse-chip-count')).color)).toBe('rgb(161, 161, 170)');
-    await expect.poll(() => cloudChip.evaluate(el => getComputedStyle(el.querySelector('.coverage-pulse-chip-label')).opacity)).toBe('0.7');
-    await operations.hover();
-    assert.equal(await operations.locator('.coverage-pulse-chip-count').evaluate(el => getComputedStyle(el, '::after').height), '3px');
+    const selectedStyle = await operations.evaluate(el => ({
+      bg: getComputedStyle(el).backgroundColor,
+      color: getComputedStyle(el).color,
+    }));
+    assert.equal(selectedStyle.bg, 'rgb(255, 255, 255)', 'selected pill uses white primary fill');
+    assert.equal(selectedStyle.color, 'rgb(19, 18, 16)', 'selected pill uses dark ink');
     await operations.click();
     await expect(operations).toHaveAttribute('aria-pressed', 'false');
-    await expect(operations).toHaveAttribute('aria-label', `Filter briefing to Operations, ${operationsCount} articles`);
-    // Clearing a topic returns to All coverage. A blank query is that view.
+    await expect(operations).toHaveAttribute('aria-label', `Filter briefing to Operations, ${operationsCount} articles in the last 24 hours`);
     assert.equal(new URL(pulsePage.url()).search, '');
-    assert.equal(new URL(pulsePage.url()).search.includes('topic=operations'), false);
     await expect(pulsePage.locator('#briefing-view')).toBeVisible();
-    await expect(pulsePage.locator('#front-page, #front-page-link')).toHaveCount(0);
     await expect(pulsePage.locator('#section-title')).toHaveText('Latest coverage');
     await expect(pulsePage.locator('#briefing-status')).toHaveText('Showing all coverage.');
     await expect(pulsePage.locator('#pulse-all-coverage')).toHaveAttribute('aria-pressed', 'true');
     await expect(pulsePage.locator('.newsroom-globe')).not.toHaveAttribute('data-globe-topic', /.+/);
     await expect(pulsePage.locator('.newsroom-globe')).not.toHaveAttribute('data-globe-meridian', /.+/);
-    await expect.poll(() => cloudChip.locator('.coverage-pulse-chip-count').evaluate(el => getComputedStyle(el).color)).toBe('rgb(245, 245, 245)');
     await expect(pulsePage.locator('#feed > .story')).toHaveCount(40);
     await pulsePage.close();
 
     const quietPage = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     await quietPage.goto(base + '/newsroom');
     await expect(quietPage.locator('#coverage-pulse [data-topic="cloud"]')).toBeVisible();
-    const quietMotion = await quietPage.locator('#coverage-pulse [data-topic="cloud"]').evaluate(el => {
-      const count = el.querySelector('.coverage-pulse-chip-count');
-      const label = el.querySelector('.coverage-pulse-chip-label');
-      return {
-        underline: getComputedStyle(count, '::after').transitionDuration,
-        count: getComputedStyle(count).transition,
-        label: getComputedStyle(label).transitionDuration,
-      };
-    });
-    assert.equal(quietMotion.underline, '0s');
-    assert.match(quietMotion.count, /opacity/);
-    assert.doesNotMatch(quietMotion.count, /color/);
-    assert.equal(quietMotion.label, '0s');
-    await quietPage.locator('#coverage-pulse [data-topic="cloud"]').hover();
-    assert.ok((await quietPage.locator('#coverage-pulse [data-topic="cloud"] .coverage-pulse-chip-count').evaluate(el => getComputedStyle(el, '::after').transform)).startsWith('matrix(1,'));
-    await quietPage.mouse.down();
-    await expect.poll(() => quietPage.locator('#coverage-pulse [data-topic="cloud"] .coverage-pulse-chip-count').evaluate(el => getComputedStyle(el).opacity)).toBe('0.7');
-    await quietPage.mouse.move(0, 0);
-    await quietPage.mouse.up();
-    await quietPage.locator('#coverage-pulse [data-topic="cloud"]').evaluate(button => button.blur());
+    assert.equal(await quietPage.locator('#coverage-pulse [data-topic="cloud"]').evaluate(el => getComputedStyle(el).transitionDuration), '0s');
     const quietPreview = await quietPage.evaluate(() => {
       const neutral = document.querySelector('.newsroom-globe').toDataURL();
       document.querySelector('#coverage-pulse [data-topic="incidents"]').dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' }));
@@ -565,8 +508,6 @@ const assert = require('node:assert/strict');
     assert.notEqual(quietPreview.url, quietPreview.neutral);
     await quietPage.evaluate(() => document.querySelector('#coverage-pulse [data-topic="incidents"]').dispatchEvent(new PointerEvent('pointerleave', { bubbles: true, pointerType: 'mouse' })));
     assert.equal(await quietPage.locator('.newsroom-globe').evaluate(canvas => canvas.toDataURL()), quietPreview.neutral);
-    await quietPage.locator('#coverage-pulse [data-topic="operations"]').click();
-    assert.equal(await quietPage.locator('#coverage-pulse [data-topic="cloud"] .coverage-pulse-chip-count').evaluate(el => getComputedStyle(el).transitionDuration), '0.08s');
     await quietPage.close();
 
     const coarseContext = await browser.newContext({ ...devices['iPhone 13'] });
@@ -576,12 +517,10 @@ const assert = require('node:assert/strict');
     const noHover = await coarsePage.evaluate(() => {
       const button = document.querySelector('#coverage-pulse [data-topic="cloud"]');
       button.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true, pointerType: 'mouse' }));
-      const after = getComputedStyle(button.querySelector('.coverage-pulse-chip-count'), '::after');
-      return { preview: document.querySelector('.newsroom-globe').dataset.globePreview || '', content: after.content, hover: matchMedia('(hover: hover)').matches };
+      return { preview: document.querySelector('.newsroom-globe').dataset.globePreview || '', hover: matchMedia('(hover: hover)').matches };
     });
     assert.equal(noHover.hover, false);
     assert.equal(noHover.preview, '');
-    assert.equal(noHover.content, 'none');
     await coarseContext.close();
 
     // Search is discoverable, queries the full collection, and contains focus.
@@ -639,16 +578,15 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#empty')).toBeVisible();
     await expect(page.locator('#empty')).toContainText('Offline Wire');
     await expect(page.locator('#coverage-pulse')).toBeHidden();
-    await page.locator('#pulse-all-coverage').click();
     offline = true;
-    await page.reload();
+    await page.goto(base + '/newsroom');
     await expect(page.locator('#empty')).toBeVisible();
     await expect(page.locator('#empty')).toContainText('could not be loaded');
     await expect(page.locator('#briefing-status')).not.toContainText('0 headlines');
     await expect(page.locator('#feed > .story')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Front page' })).toHaveCount(0);
     assert.deepEqual(errors, []);
-    console.log('Newsroom paging, full-catalog search, mobile order, simplified controls, focus, Microsoft filters, and recovery checks passed.');
+    console.log('Newsroom paging, rounded category & sector filters, full-catalog search, mobile order, focus, Microsoft filters, globe, watch, and recovery checks passed.');
   } finally {
     release?.();
     await browser?.close();

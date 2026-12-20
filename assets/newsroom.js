@@ -1,4 +1,5 @@
 import { TOPIC_BY_ID } from './news-topics.js';
+import { SECTORS, SECTOR_BY_ID } from './news-sectors.js';
 import { PULSE_TOPICS, describeCoveragePulse, shouldShowCoveragePulse } from './coverage-pulse.js';
 import { describeEmptyState, describeFrontPageStatus, summarizeSourceHealth } from '/assets/newsroom-states.js';
 import { createArticleCard } from './article-card.js';
@@ -7,20 +8,41 @@ import { filtersFromSearch, searchFromFilters } from './newsroom-filters.js';
 
 const $ = selector => document.querySelector(selector);
 const state = {
-  topic: 'all', microsoftFilter: 'all', query: '', stories: [], frontPage: [],
-  sources: [], total: 0, totalArticles: 0, nextOffset: null, pulseCounts: {},
+  topic: 'all', sector: 'all', microsoftFilter: 'all', query: '', stories: [], frontPage: [],
+  sources: [], total: 0, totalArticles: 0, nextOffset: null, pulseCounts: {}, sectorCounts: {},
   storiesLast24h: 0, checkedAt: null, loading: true, error: '',
 };
 let controller, switchMotion = false;
 let requestId = 0;
-const viewKey = () => JSON.stringify([state.topic, state.microsoftFilter, state.query]);
-const PULSE_NOTE = 'Select a topic to filter. Numbers = daily article volume for that category. Microsoft coverage overlaps other topics.';
+const viewKey = () => JSON.stringify([state.topic, state.sector, state.microsoftFilter, state.query]);
+const PULSE_NOTE = 'Select a category or sector to filter. Category numbers show 24-hour volume; Microsoft coverage overlaps other topics.';
 const touchFocusChips = new WeakSet();
 
 function pulseActionLabel(topic, pressed) {
   return pressed
-    ? `${topic.name} filter on, ${topic.count} articles. Activate to clear.`
-    : `Filter briefing to ${topic.name}, ${topic.count} articles`;
+    ? `${topic.name} filter on, ${topic.count} articles in the last 24 hours. Activate to clear.`
+    : `Filter briefing to ${topic.name}, ${topic.count} articles in the last 24 hours`;
+}
+
+function paintAllCoveragePill(button) {
+  const pressed = state.topic === 'all';
+  button.setAttribute('aria-pressed', String(pressed));
+  button.setAttribute('aria-label', pressed ? 'All coverage selected' : 'Show all categories');
+}
+
+function createAllCoveragePill() {
+  const button = document.createElement('button');
+  button.id = 'pulse-all-coverage';
+  button.className = 'btn btn-ghost filter-pill coverage-pulse-all';
+  button.type = 'button';
+  button.textContent = 'All coverage';
+  paintAllCoveragePill(button);
+  button.addEventListener('click', () => {
+    if (state.topic === 'all' && state.microsoftFilter === 'all') return;
+    switchMotion = true;
+    selectTopic('all');
+  });
+  return button;
 }
 
 function paintPulseChip(button, topic) {
@@ -37,17 +59,20 @@ function previewPulseTopic(topic, color) {
 
 function createPulseChip(topic) {
   const button = document.createElement('button');
-  button.className = 'coverage-pulse-chip';
+  button.className = 'btn btn-ghost filter-pill coverage-pulse-chip';
   button.type = 'button';
   button.dataset.topic = topic.id;
   const palette = TOPIC_BY_ID.get(topic.id);
   if (palette?.color) button.style.setProperty('--topic-color', palette.color);
+  const dot = document.createElement('span');
+  dot.className = 'filter-pill-dot';
+  dot.setAttribute('aria-hidden', 'true');
   const label = document.createElement('span');
-  label.className = 'topic coverage-pulse-chip-label';
+  label.className = 'coverage-pulse-chip-label';
   label.textContent = topic.name;
   const count = document.createElement('span');
   count.className = 'coverage-pulse-chip-count';
-  button.append(count, label);
+  button.append(dot, label, count);
   paintPulseChip(button, topic);
   button.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') touchFocusChips.add(button);
@@ -73,12 +98,71 @@ function createPulseChip(topic) {
   button.addEventListener('click', () => {
     if (state.topic === topic.id) {
       switchMotion = true;
-      reset();
+      selectTopic('all');
       return;
     }
     selectTopic(topic.id);
   });
   return button;
+}
+
+function sectorActionLabel(sector, count, pressed) {
+  if (sector.id === 'all') return `All sectors, ${count} ${count === 1 ? 'article' : 'articles'}`;
+  return pressed
+    ? `${sector.name} sector filter on, ${count} ${count === 1 ? 'article' : 'articles'}. Activate to clear.`
+    : `Filter briefing to ${sector.name} sector, ${count} ${count === 1 ? 'article' : 'articles'}`;
+}
+
+function paintSectorChip(button, sector) {
+  const count = Number(state.sectorCounts?.[sector.id]) || 0;
+  const pressed = state.sector === sector.id;
+  button.setAttribute('aria-pressed', String(pressed));
+  button.setAttribute('aria-label', sectorActionLabel(sector, count, pressed));
+  button.querySelector('.filter-pill-count').textContent = String(count);
+}
+
+function createSectorChip(sector) {
+  const button = document.createElement('button');
+  button.className = 'btn btn-ghost filter-pill sector-filter-chip';
+  button.type = 'button';
+  button.dataset.sector = sector.id;
+  const label = document.createElement('span');
+  label.className = 'sector-filter-chip-label';
+  label.textContent = sector.name;
+  const count = document.createElement('span');
+  count.className = 'filter-pill-count';
+  button.append(label, count);
+  paintSectorChip(button, sector);
+  button.addEventListener('click', () => {
+    if (sector.id === 'all') {
+      if (state.sector === 'all') return;
+      switchMotion = true;
+      selectSector('all');
+      return;
+    }
+    if (state.sector === sector.id) {
+      switchMotion = true;
+      selectSector('all');
+      return;
+    }
+    selectSector(sector.id);
+  });
+  return button;
+}
+
+function renderSectors(mode) {
+  const row = $('#sector-filter-row');
+  const strip = $('#sector-filter-strip');
+  if (!row || !strip) return;
+  row.hidden = mode !== 'ready';
+  if (mode !== 'ready') {
+    strip.replaceChildren();
+    return;
+  }
+  const chips = [...strip.querySelectorAll(':scope > .sector-filter-chip')];
+  const reusable = chips.length === SECTORS.length && chips.every((chip, index) => chip.dataset.sector === SECTORS[index].id);
+  if (!reusable) strip.replaceChildren(...SECTORS.map(createSectorChip));
+  else SECTORS.forEach((sector, index) => paintSectorChip(chips[index], sector));
 }
 
 function renderPulse() {
@@ -91,26 +175,37 @@ function renderPulse() {
   const lead = $('#coverage-pulse-lead');
   lead.hidden = mode !== 'ready';
   if (mode !== 'hidden') $('.coverage-pulse-note').textContent = PULSE_NOTE;
-  if (mode === 'hidden') { strip.replaceChildren(); return; }
+  if (mode === 'hidden') {
+    strip.replaceChildren();
+    renderSectors(mode);
+    return;
+  }
   if (mode === 'placeholder') {
     const placeholder = document.createElement('div');
     placeholder.className = 'coverage-pulse-placeholder';
     placeholder.setAttribute('aria-hidden', 'true');
     strip.replaceChildren(placeholder);
+    renderSectors(mode);
     return;
   }
   const { sentence, topics } = describeCoveragePulse(state.pulseCounts);
   lead.textContent = sentence;
+  const allButton = strip.querySelector(':scope > #pulse-all-coverage');
   const chips = [...strip.querySelectorAll(':scope > .coverage-pulse-chip')];
-  const reusable = chips.length === topics.length && chips.every((chip, index) => chip.dataset.topic === topics[index].id);
-  if (!reusable) strip.replaceChildren(...topics.map(createPulseChip));
-  else topics.forEach((topic, index) => paintPulseChip(chips[index], topic));
+  const reusable = Boolean(allButton) && chips.length === topics.length && chips.every((chip, index) => chip.dataset.topic === topics[index].id);
+  if (!reusable) strip.replaceChildren(createAllCoveragePill(), ...topics.map(createPulseChip));
+  else {
+    paintAllCoveragePill(allButton);
+    topics.forEach((topic, index) => paintPulseChip(chips[index], topic));
+  }
+  renderSectors(mode);
 }
 
 function applyEmptyState(root, visibleCount) {
   const empty = describeEmptyState({
     loading: state.loading, articleCount: state.totalArticles, visibleCount, sources: state.sources,
-    loadError: state.error, hasQuery: Boolean(state.query), view: 'briefing',
+    loadError: state.error, hasQuery: Boolean(state.query),
+    hasTopic: state.topic !== 'all', hasSector: state.sector !== 'all', view: 'briefing',
   });
   root.hidden = !empty;
   if (!empty) return;
@@ -140,8 +235,19 @@ function renderCards(container, articles) {
   container.replaceChildren(...articles.map((story, index) => createArticleCard({ ...story, stale: story.stale || Boolean(state.error) }, { lead: index === 0, source: sources.get(story.source) })).filter(Boolean));
 }
 
+function describeBriefingStatus(pulseTopic, sector) {
+  if (state.loading) return 'Loading…';
+  const count = Number(state.total) || 0;
+  const noun = count === 1 ? 'article' : 'articles';
+  const hasTopic = Boolean(pulseTopic && state.topic !== 'all');
+  const hasSector = Boolean(sector && state.sector !== 'all');
+  if (!hasTopic && !hasSector) return 'Showing all coverage.';
+  if (hasTopic && hasSector) return `Showing ${pulseTopic.name} in ${sector.name}, ${count} ${noun}.`;
+  if (hasTopic) return `Showing ${pulseTopic.name}, ${count} ${noun}.`;
+  return `Showing ${sector.name}, ${count} ${noun}.`;
+}
+
 function render() {
-  $('#pulse-all-coverage').setAttribute('aria-pressed', 'true');
   if (switchMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const view = $('.content');
     view.classList.remove('is-entering');
@@ -152,15 +258,20 @@ function render() {
   $('#microsoft-filter').hidden = state.topic !== 'microsoft';
   document.querySelectorAll('[data-microsoft-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.microsoftFilter === state.microsoftFilter)));
   const topic = TOPIC_BY_ID.get(state.topic);
-  $('#section-title').textContent = state.topic === 'all' ? 'Latest coverage' : topic.name;
-  $('#description').textContent = topic.description;
+  const sector = SECTOR_BY_ID.get(state.sector);
+  $('#section-title').textContent = state.topic === 'all' && state.sector === 'all'
+    ? 'Latest coverage'
+    : state.topic !== 'all' && state.sector !== 'all'
+      ? `${topic.name} · ${sector.name}`
+      : state.topic !== 'all'
+        ? topic.name
+        : sector.name;
+  $('#description').textContent = state.sector !== 'all' && state.topic === 'all'
+    ? sector.description
+    : topic.description;
   writeFilters();
   const pulseTopic = PULSE_TOPICS.find(item => item.id === state.topic);
-  const briefingText = state.loading
-    ? 'Loading…'
-    : !pulseTopic || state.topic === 'all'
-      ? 'Showing all coverage.'
-      : `Showing ${pulseTopic.name}, ${Number(state.pulseCounts?.[state.topic]) || 0} articles.`;
+  const briefingText = describeBriefingStatus(pulseTopic, sector);
   const briefingStatus = $('#briefing-status');
   briefingStatus.textContent = briefingText;
   if (briefingText) briefingStatus.setAttribute('aria-label', briefingText);
@@ -188,7 +299,14 @@ async function loadNews({ append = false } = {}) {
   const key = viewKey();
   state.loading = true;
   render();
-  const params = new URLSearchParams({ topic: state.topic, microsoftFilter: state.microsoftFilter, query: state.query, limit: '40', offset: String(append ? state.nextOffset || 0 : 0) });
+  const params = new URLSearchParams({
+    topic: state.topic,
+    sector: state.sector,
+    microsoftFilter: state.microsoftFilter,
+    query: state.query,
+    limit: '40',
+    offset: String(append ? state.nextOffset || 0 : 0),
+  });
   try {
     const response = await fetch('/api/news?' + params, { cache: 'no-cache', signal: AbortSignal.any([current.signal, AbortSignal.timeout(30000)]) });
     if (!response.ok) throw new Error(`News service returned HTTP ${response.status}.`);
@@ -201,7 +319,7 @@ async function loadNews({ append = false } = {}) {
     }
     state.stories = append ? [...state.stories, ...data.articles] : data.articles;
     state.frontPage = data.frontPage;
-    for (const field of ['sources', 'total', 'totalArticles', 'nextOffset', 'pulseCounts', 'storiesLast24h', 'checkedAt']) state[field] = data[field];
+    for (const field of ['sources', 'total', 'totalArticles', 'nextOffset', 'pulseCounts', 'sectorCounts', 'storiesLast24h', 'checkedAt']) state[field] = data[field];
     state.error = '';
   } catch (error) {
     if (!current.signal.aborted && id === requestId) {
@@ -219,16 +337,21 @@ function selectTopic(topic) {
   state.nextOffset = null;
   loadNews();
 }
+
+function selectSector(sector) {
+  state.sector = sector;
+  state.stories = [];
+  state.nextOffset = null;
+  loadNews();
+}
+
 function reset() {
   state.query = '';
   state.microsoftFilter = 'all';
+  state.sector = 'all';
   selectTopic('all');
 }
-$('#pulse-all-coverage').addEventListener('click', () => {
-  if (state.topic === 'all' && state.microsoftFilter === 'all' && !state.query) return;
-  switchMotion = true;
-  reset();
-});
+
 $('#load-more').addEventListener('click', () => loadNews({ append: true }));
 document.querySelectorAll('[data-empty-reset]').forEach(button => button.addEventListener('click', reset));
 document.querySelectorAll('[data-microsoft-filter]').forEach(button => button.addEventListener('click', () => {
@@ -240,6 +363,7 @@ document.querySelectorAll('[data-microsoft-filter]').forEach(button => button.ad
 function applyUrlFilters() {
   const filters = filtersFromSearch(location.search);
   state.topic = filters.topic;
+  state.sector = filters.sector;
   state.microsoftFilter = filters.microsoftFilter;
   state.query = '';
 }

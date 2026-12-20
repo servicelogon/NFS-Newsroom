@@ -1,9 +1,11 @@
 import { TOPICS, TOPIC_BY_ID, matchesTopic, isMicrosoftStory } from './assets/news-topics.js';
+import { SECTORS, SECTOR_BY_ID, matchesSector } from './assets/news-sectors.js';
+import { classifySector } from './sector-classifier.js';
 import { searchHaystack } from './assets/search.js';
 import { countLast24h, isWithinLast24h } from './assets/coverage-pulse.js';
 import { externalNewsArticle } from './news-policy.js';
 
-const ALLOWED = new Set(['topic', 'query', 'offset', 'limit', 'microsoftFilter', 'refresh']);
+const ALLOWED = new Set(['topic', 'sector', 'query', 'offset', 'limit', 'microsoftFilter', 'refresh']);
 export function newsQuery(params, { search = false } = {}) {
   const allowed = search ? new Set(['query']) : ALLOWED;
   for (const key of params.keys()) {
@@ -16,18 +18,25 @@ export function newsQuery(params, { search = false } = {}) {
     return Number(raw);
   };
   const topic = params.get('topic') || 'all';
+  const sector = params.get('sector') || 'all';
   const microsoftFilter = params.get('microsoftFilter') || 'all';
   const query = (params.get('query') || '').trim();
-  if (!TOPIC_BY_ID.has(topic) || !['all', 'news', 'message-center'].includes(microsoftFilter) || query.length > 200) throw new Error('Invalid news filter');
+  if (!TOPIC_BY_ID.has(topic) || !SECTOR_BY_ID.has(sector) || !['all', 'news', 'message-center'].includes(microsoftFilter) || query.length > 200) throw new Error('Invalid news filter');
   if (params.has('refresh') && params.get('refresh') !== '1') throw new Error('Invalid refresh');
-  return { topic, microsoftFilter, query, offset: integer('offset', 0, 100_000), limit: integer('limit', 40, 100, 1), force: params.get('refresh') === '1' };
+  return { topic, sector, microsoftFilter, query, offset: integer('offset', 0, 100_000), limit: integer('limit', 40, 100, 1), force: params.get('refresh') === '1' };
+}
+
+function withSectors(article) {
+  if (Array.isArray(article.sectors) && article.sectors.length) return article;
+  const classified = classifySector({ title: article.title, summary: article.summary });
+  return { ...article, sectors: classified.sectors, sectorScore: classified.sectorScore };
 }
 
 // Weak keys release old snapshots; one normalization/search index per refresh.
 const indexes = new WeakMap();
 function indexFor(snapshot) {
   if (!indexes.has(snapshot)) {
-    const articles = (snapshot.articles || []).map(externalNewsArticle).filter(Boolean);
+    const articles = (snapshot.articles || []).map(externalNewsArticle).filter(Boolean).map(withSectors);
     indexes.set(snapshot, {
       articles, entries: articles.map(article => ({ article, text: searchHaystack(article) })),
       topicCounts: Object.fromEntries(TOPICS.map(topic => [topic.id, articles.filter(a => matchesTopic(a, topic.id)).length])),
@@ -41,10 +50,19 @@ function indexFor(snapshot) {
 }
 
 export function newsPage(snapshot, options = {}) {
-  const { topic = 'all', microsoftFilter = 'all', query = '', offset = 0, limit = 40 } = options;
+  const { topic = 'all', sector = 'all', microsoftFilter = 'all', query = '', offset = 0, limit = 40 } = options;
   const index = indexFor(snapshot);
   const q = query.toLowerCase();
-  const matches = index.entries.filter(({ article, text }) => matchesTopic(article, topic, microsoftFilter) && text.includes(q));
+  const topicEntries = index.entries.filter(({ article, text }) => matchesTopic(article, topic, microsoftFilter) && text.includes(q));
+  const sectorCounts = Object.fromEntries(SECTORS.map(item => [
+    item.id,
+    item.id === 'all'
+      ? topicEntries.length
+      : topicEntries.filter(({ article }) => matchesSector(article, item.id)).length,
+  ]));
+  const matches = sector === 'all'
+    ? topicEntries
+    : topicEntries.filter(({ article }) => matchesSector(article, sector));
   const minute = Math.floor(Date.now() / 60000);
   if (index.pulseMinute !== minute) {
     index.pulseMinute = minute;
@@ -57,6 +75,7 @@ export function newsPage(snapshot, options = {}) {
     checkedAt: snapshot.checkedAt || null, refreshAvailableAt: snapshot.refreshAvailableAt || null,
     frontPage: index.frontPage, frontPageIds: index.frontPage.map(article => article.id),
     topicCounts: index.topicCounts,
+    sectorCounts,
     pulseCounts: index.pulseCounts, storiesLast24h: index.storiesLast24h,
     total: matches.length, totalArticles: index.entries.length,
     offset, limit, nextOffset: offset + articles.length < matches.length ? offset + articles.length : null,

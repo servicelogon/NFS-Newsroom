@@ -8,6 +8,7 @@ import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage } from './topic-classifier.js';
+import { classifySector } from './sector-classifier.js';
 import { externalNewsArticle } from './news-policy.js';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const parser = new Parser({
@@ -258,12 +259,19 @@ function article(item, source, forcedCategory) {
     source,
     forcedCategory,
   });
+  const sector = classifySector({
+    title,
+    summary,
+    rssCategories: item.categories || [],
+  });
   return externalNewsArticle({ id: createHash('sha256').update(href).digest('hex').slice(0, 24), title, url: href, source,
     publishedAt: Number.isFinite(date) ? new Date(date).toISOString() : null, summary,
     ...(image ? { imageUrl: image } : {}),
     ...(classified.sourceCategory ? { sourceCategory: classified.sourceCategory } : {}),
     category: classified.category,
-    topicScore: classified.topicScore });
+    topicScore: classified.topicScore,
+    sectors: sector.sectors,
+    sectorScore: sector.sectorScore });
 }
 
 // Bounded RSS fetch: no redirects, hard timeout, stream capped at maxBytes.
