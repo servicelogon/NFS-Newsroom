@@ -14,6 +14,8 @@ const state = {
 };
 let controller, switchMotion = false;
 let requestId = 0;
+let mobileFiltersOpen = false;
+let queryTimer = 0;
 const viewKey = () => JSON.stringify([state.topic, state.sector, state.microsoftFilter, state.query]);
 const PULSE_NOTE = 'Select a category or sector to filter. Category numbers show 24-hour volume; Microsoft coverage overlaps other topics.';
 const touchFocusChips = new WeakSet();
@@ -165,6 +167,25 @@ function renderSectors(mode) {
   else SECTORS.forEach((sector, index) => paintSectorChip(chips[index], sector));
 }
 
+function describeMobileFilterSummary() {
+  const topicLabel = state.topic === 'all'
+    ? 'All coverage'
+    : (PULSE_TOPICS.find(item => item.id === state.topic)?.name || TOPIC_BY_ID.get(state.topic)?.name || 'All coverage');
+  const sectorLabel = SECTOR_BY_ID.get(state.sector)?.name || 'All sectors';
+  return `Filters · ${topicLabel} · ${sectorLabel}`;
+}
+
+function renderMobileFilterBar(mode) {
+  const root = $('#coverage-pulse');
+  const bar = $('#mobile-filter-bar');
+  const toggle = $('#mobile-filter-toggle');
+  if (!root || !bar || !toggle) return;
+  bar.hidden = mode !== 'ready';
+  root.dataset.mobileFiltersOpen = String(mobileFiltersOpen);
+  toggle.setAttribute('aria-expanded', String(mobileFiltersOpen));
+  toggle.textContent = describeMobileFilterSummary();
+}
+
 function renderPulse() {
   const mode = shouldShowCoveragePulse({ loading: state.loading, articleCount: state.totalArticles });
   const root = $('#coverage-pulse');
@@ -174,6 +195,7 @@ function renderPulse() {
   const strip = $('#coverage-pulse-strip');
   const lead = $('#coverage-pulse-lead');
   lead.hidden = mode !== 'ready';
+  renderMobileFilterBar(mode);
   if (mode !== 'hidden') $('.coverage-pulse-note').textContent = PULSE_NOTE;
   if (mode === 'hidden') {
     strip.replaceChildren();
@@ -241,10 +263,66 @@ function describeBriefingStatus(pulseTopic, sector) {
   const noun = count === 1 ? 'article' : 'articles';
   const hasTopic = Boolean(pulseTopic && state.topic !== 'all');
   const hasSector = Boolean(sector && state.sector !== 'all');
-  if (!hasTopic && !hasSector) return 'Showing all coverage.';
+  const hasQuery = Boolean(state.query);
+  if (!hasTopic && !hasSector && !hasQuery) return 'Showing all coverage.';
+  if (hasQuery) {
+    const scope = hasTopic && hasSector
+      ? `${pulseTopic.name} in ${sector.name}`
+      : hasTopic
+        ? pulseTopic.name
+        : hasSector
+          ? sector.name
+          : '';
+    return scope
+      ? `Showing ${scope} matching “${state.query}”, ${count} ${noun}.`
+      : `Showing matches for “${state.query}”, ${count} ${noun}.`;
+  }
   if (hasTopic && hasSector) return `Showing ${pulseTopic.name} in ${sector.name}, ${count} ${noun}.`;
   if (hasTopic) return `Showing ${pulseTopic.name}, ${count} ${noun}.`;
   return `Showing ${sector.name}, ${count} ${noun}.`;
+}
+
+function renderSourceDirectory() {
+  const root = $('#source-directory');
+  const summary = $('#source-directory-summary');
+  const list = $('#source-directory-list');
+  if (!root || !summary || !list) return;
+  const sources = Array.isArray(state.sources) ? state.sources.filter(source => source && typeof source === 'object') : [];
+  if (!sources.length) {
+    root.hidden = true;
+    list.replaceChildren();
+    return;
+  }
+  root.hidden = false;
+  const health = summarizeSourceHealth(sources);
+  const reporting = health.ok.length;
+  summary.textContent = `${health.total} ${health.total === 1 ? 'source' : 'sources'} · ${reporting} reporting`;
+  list.replaceChildren(...sources.map(source => {
+    const status = ['ok', 'stale', 'error'].includes(source.status) ? source.status : 'error';
+    const item = document.createElement('li');
+    item.className = 'source-directory-item';
+    const dot = document.createElement('span');
+    dot.className = 'source-directory-dot';
+    dot.dataset.status = status;
+    dot.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.className = 'source-directory-name';
+    name.textContent = source.name || 'Publisher';
+    const badge = document.createElement('span');
+    badge.className = 'source-directory-status';
+    badge.textContent = status;
+    const stamp = document.createElement('span');
+    stamp.className = 'source-directory-time';
+    stamp.textContent = source.lastSuccessAt ? formatTimestamp(source.lastSuccessAt) : 'Not yet collected';
+    item.append(dot, name, badge, stamp);
+    if (source.error) {
+      const detail = document.createElement('span');
+      detail.className = 'source-directory-error';
+      detail.textContent = String(source.error);
+      item.append(detail);
+    }
+    return item;
+  }));
 }
 
 function render() {
@@ -276,6 +354,10 @@ function render() {
   briefingStatus.textContent = briefingText;
   if (briefingText) briefingStatus.setAttribute('aria-label', briefingText);
   else briefingStatus.removeAttribute('aria-label');
+  const clearFiltersButton = $('#clear-filters');
+  if (clearFiltersButton) {
+    clearFiltersButton.hidden = !(state.topic !== 'all' || state.sector !== 'all' || state.microsoftFilter !== 'all' || Boolean(state.query));
+  }
   renderCards($('#feed'), state.stories);
   applyEmptyState($('#empty'), state.stories.length);
   const more = $('#load-more');
@@ -286,6 +368,7 @@ function render() {
   errorNotice.hidden = !state.error || !state.stories.length;
   errorNotice.textContent = errorNotice.hidden ? '' : 'The latest headlines could not be loaded. Showing the last loaded results.';
   renderPulse();
+  renderSourceDirectory();
   renderWatch();
   const activeTopic = state.topic !== 'all' ? topic : null;
   syncNewsroomGlobeAccent?.(activeTopic ? { id: activeTopic.id, color: activeTopic.color || '' } : null);
@@ -346,13 +429,66 @@ function selectSector(sector) {
 }
 
 function reset() {
+  clearTimeout(queryTimer);
   state.query = '';
+  const queryInput = $('#newsroom-query');
+  if (queryInput) queryInput.value = '';
   state.microsoftFilter = 'all';
   state.sector = 'all';
   selectTopic('all');
 }
 
 $('#load-more').addEventListener('click', () => loadNews({ append: true }));
+$('#clear-filters')?.addEventListener('click', reset);
+$('#mobile-filter-toggle')?.addEventListener('click', () => {
+  mobileFiltersOpen = !mobileFiltersOpen;
+  renderMobileFilterBar(shouldShowCoveragePulse({ loading: state.loading, articleCount: state.totalArticles }));
+});
+$('#feed').addEventListener('click', event => {
+  const chip = event.target.closest('.story-filter-chip');
+  if (!chip) return;
+  if (chip.dataset.filterTopic) {
+    const nextTopic = chip.dataset.filterTopic;
+    if (!TOPIC_BY_ID.has(nextTopic) || state.topic === nextTopic) return;
+    switchMotion = true;
+    selectTopic(nextTopic);
+    return;
+  }
+  if (chip.dataset.filterSector) {
+    const nextSector = chip.dataset.filterSector;
+    if (!SECTOR_BY_ID.has(nextSector) || state.sector === nextSector) return;
+    switchMotion = true;
+    selectSector(nextSector);
+  }
+});
+const newsroomQueryInput = $('#newsroom-query');
+if (newsroomQueryInput) {
+  newsroomQueryInput.addEventListener('input', () => {
+    clearTimeout(queryTimer);
+    const nextQuery = newsroomQueryInput.value.trim().slice(0, 200);
+    queryTimer = setTimeout(() => {
+      if (nextQuery === state.query) return;
+      state.query = nextQuery;
+      state.stories = [];
+      state.nextOffset = null;
+      loadNews();
+    }, 200);
+  });
+  newsroomQueryInput.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && newsroomQueryInput.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearTimeout(queryTimer);
+      newsroomQueryInput.value = '';
+      if (state.query) {
+        state.query = '';
+        state.stories = [];
+        state.nextOffset = null;
+        loadNews();
+      }
+    }
+  });
+}
 document.querySelectorAll('[data-empty-reset]').forEach(button => button.addEventListener('click', reset));
 document.querySelectorAll('[data-microsoft-filter]').forEach(button => button.addEventListener('click', () => {
   state.microsoftFilter = button.dataset.microsoftFilter;
@@ -365,7 +501,9 @@ function applyUrlFilters() {
   state.topic = filters.topic;
   state.sector = filters.sector;
   state.microsoftFilter = filters.microsoftFilter;
-  state.query = '';
+  state.query = filters.query;
+  const queryInput = $('#newsroom-query');
+  if (queryInput) queryInput.value = state.query;
 }
 
 function writeFilters() {
@@ -388,6 +526,7 @@ const WATCH_HASH = '#watch';
 const WATCH_HEADLINE_MS = 7000;
 const WATCH_REFRESH_MS = 60000;
 let watchOpen = false;
+let watchPaused = false;
 let watchHeadlineIndex = 0;
 let watchHeadlineKey = '';
 let watchHeadlineTimer = 0;
@@ -453,8 +592,17 @@ function paintWatchClock() {
   clock.textContent = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(now);
 }
 
+function paintWatchPauseButton() {
+  const pause = $('#coverage-watch-pause');
+  if (!pause) return;
+  pause.setAttribute('aria-pressed', String(watchPaused));
+  pause.textContent = watchPaused ? 'Resume' : 'Pause';
+}
+
 function paintWatchHeadline() {
   const root = $('#coverage-watch-headlines');
+  const controls = $('#coverage-watch-controls');
+  const counter = $('#coverage-watch-counter');
   if (!root) return;
   const headlines = (state.frontPage || []).slice(0, 8);
   const key = headlines.map(story => story.id).join('\0');
@@ -463,6 +611,8 @@ function paintWatchHeadline() {
     watchHeadlineIndex = 0;
   }
   if (!headlines.length) {
+    if (controls) controls.hidden = true;
+    if (counter) counter.textContent = '';
     const empty = describeEmptyState({
       loading: state.loading, articleCount: state.totalArticles, visibleCount: 0,
       sources: state.sources, loadError: state.error, view: 'front-page',
@@ -474,7 +624,9 @@ function paintWatchHeadline() {
     root.replaceChildren(copy);
     return;
   }
-  const story = headlines[watchHeadlineIndex % headlines.length];
+  const activeIndex = ((watchHeadlineIndex % headlines.length) + headlines.length) % headlines.length;
+  watchHeadlineIndex = activeIndex;
+  const story = headlines[activeIndex];
   const href = watchHeadlineHref(story.url);
   const line = document.createElement('p');
   line.className = 'coverage-watch-headline';
@@ -495,6 +647,9 @@ function paintWatchHeadline() {
     line.append(source);
   }
   root.replaceChildren(line);
+  if (controls) controls.hidden = headlines.length < 2;
+  if (counter) counter.textContent = `${activeIndex + 1} / ${headlines.length}`;
+  paintWatchPauseButton();
 }
 
 function renderWatchTopics() {
@@ -549,17 +704,30 @@ function stopWatchTimers() {
   watchRefreshTimer = 0;
 }
 
+function syncWatchHeadlineTimer() {
+  clearInterval(watchHeadlineTimer);
+  watchHeadlineTimer = 0;
+  if (!watchOpen || watchPaused) return;
+  watchHeadlineTimer = setInterval(() => {
+    const count = Math.min(8, (state.frontPage || []).length);
+    if (count < 2) return;
+    watchHeadlineIndex = (watchHeadlineIndex + 1) % count;
+    paintWatchHeadline();
+  }, WATCH_HEADLINE_MS);
+}
+
+function stepWatchHeadline(delta) {
+  const count = Math.min(8, (state.frontPage || []).length);
+  if (count < 2) return;
+  watchHeadlineIndex = (watchHeadlineIndex + delta + count) % count;
+  paintWatchHeadline();
+  syncWatchHeadlineTimer();
+}
+
 function startWatchTimers() {
   stopWatchTimers();
   watchClockTimer = setInterval(paintWatchClock, 1000);
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    watchHeadlineTimer = setInterval(() => {
-      const count = Math.min(8, (state.frontPage || []).length);
-      if (count < 2) return;
-      watchHeadlineIndex = (watchHeadlineIndex + 1) % count;
-      paintWatchHeadline();
-    }, WATCH_HEADLINE_MS);
-  }
+  syncWatchHeadlineTimer();
   watchRefreshTimer = setInterval(() => loadNews(), WATCH_REFRESH_MS);
 }
 
@@ -578,6 +746,7 @@ function setWatchOpen(open) {
     document.documentElement.classList.remove('nav-open');
   }
   if (open) {
+    watchPaused = matchMedia('(prefers-reduced-motion: reduce)').matches;
     watchLastFocus = document.activeElement === control ? control : document.activeElement;
     document.body.classList.add('coverage-watch-open');
     watchInertTargets().forEach(node => { node.inert = true; });
@@ -606,6 +775,13 @@ function initCoverageWatch() {
   if (!overlay || !close || !control) return;
   control.addEventListener('click', () => setWatchOpen(!watchOpen));
   close.addEventListener('click', () => setWatchOpen(false));
+  $('#coverage-watch-prev')?.addEventListener('click', () => stepWatchHeadline(-1));
+  $('#coverage-watch-next')?.addEventListener('click', () => stepWatchHeadline(1));
+  $('#coverage-watch-pause')?.addEventListener('click', () => {
+    watchPaused = !watchPaused;
+    paintWatchPauseButton();
+    syncWatchHeadlineTimer();
+  });
   overlay.addEventListener('keydown', event => {
     if (event.key !== 'Tab' || !watchOpen) return;
     const nodes = watchFocusables(overlay);

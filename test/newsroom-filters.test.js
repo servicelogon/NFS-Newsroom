@@ -38,12 +38,25 @@ test('newsroom filters round-trip topic, Microsoft view, and sector through the 
   assert.deepEqual(filtersFromSearch('?search=%20token%20'), all);
   assert.deepEqual(filtersFromSearch('?topic=nope'), all);
   assert.equal(searchFromFilters({ topic: 'all', microsoftFilter: 'all', sector: 'all', query: '' }), '');
-  assert.equal(searchFromFilters({ front: true, topic: 'identity', microsoftFilter: 'news', sector: 'all', query: 'x' }), 'topic=identity');
+  assert.equal(searchFromFilters({ front: true, topic: 'identity', microsoftFilter: 'news', sector: 'all', query: 'x' }), 'topic=identity&q=x');
   assert.equal(searchFromFilters({ topic: 'identity', microsoftFilter: 'all', sector: 'all', query: '' }), 'topic=identity');
   assert.equal(searchFromFilters({ topic: 'all', microsoftFilter: 'all', sector: 'finance' }), 'sector=finance');
   assert.equal(searchFromFilters({ topic: 'incidents', microsoftFilter: 'all', sector: 'healthcare' }), 'topic=incidents&sector=healthcare');
-  assert.equal(searchFromFilters({ topic: 'microsoft', microsoftFilter: 'news', sector: 'government', query: 'entra id' }), 'topic=microsoft&microsoft=news&sector=government');
+  assert.equal(searchFromFilters({ topic: 'microsoft', microsoftFilter: 'news', sector: 'government', query: 'entra id' }), 'topic=microsoft&microsoft=news&sector=government&q=entra+id');
   assert.equal(searchFromFilters(filtersFromSearch('?topic=all&search=cloud')), '');
   assert.equal(searchFromFilters(filtersFromSearch('?front=1&topic=identity')), 'topic=identity');
   assert.equal(searchFromFilters(filtersFromSearch('?topic=incidents&sector=critical-infra')), 'topic=incidents&sector=critical-infra');
+
+  // N2: keyword query (`q`) round-trips alongside topic, microsoft, and sector, trims whitespace, omits blank, and clamps at 200 chars.
+  assert.deepEqual(filtersFromSearch('?q=entra'), { topic: 'all', microsoftFilter: 'all', sector: 'all', query: 'entra' });
+  assert.deepEqual(filtersFromSearch('?q=%20%20token%20theft%20%20'), { topic: 'all', microsoftFilter: 'all', sector: 'all', query: 'token theft' });
+  assert.deepEqual(filtersFromSearch('?q=%20%20%20'), all);
+  assert.equal(searchFromFilters({ topic: 'all', microsoftFilter: 'all', sector: 'all', query: '   ' }), '');
+  const longQuery = 'a'.repeat(250);
+  assert.equal(filtersFromSearch(`?q=${longQuery}`).query.length, 200);
+  assert.equal(searchFromFilters({ topic: 'all', microsoftFilter: 'all', sector: 'all', query: `  ${longQuery}  ` }), `q=${'a'.repeat(200)}`);
+  assert.equal(
+    searchFromFilters(filtersFromSearch('?topic=incidents&sector=healthcare&q=ransomware')),
+    'topic=incidents&sector=healthcare&q=ransomware',
+  );
 });
