@@ -459,6 +459,7 @@ export function parsePost(source, slug, { includeDrafts = false } = {}) {
     author: typeof data.author === 'string' ? data.author : 'Nathan Hess',
     tags: Array.isArray(data.tags) ? data.tags.filter(tag => typeof tag === 'string').slice(0, 5) : [],
     draft: data.draft === true, sample: data.sample === true,
+    copyableCode: data.copyableCode === true,
     showDeck: data.showDeck !== false,
     ...(image ? { image, imageAlt: typeof data.imageAlt === 'string' && data.imageAlt.trim() ? data.imageAlt.trim() : title } : {}),
     minutes: Math.max(1, Math.ceil(body.trim().split(/\s+/).length / 220)),
@@ -670,7 +671,7 @@ const noteRow = (post, { latest = false } = {}) => {
 
 export function blogPage(posts, seo = {}) {
   return layout('Blog', 'Notes, ideas, and field guides on identity and cloud security by Nathan Hess.', 'Blog', `
-    <section class="page-intro blog-intro"><h1>Blog</h1><p class="opening-line">Field notes and news from the new frontier of AI, Identity, and Cloud Security</p></section>
+    <section class="page-intro blog-intro"><div class="blog-intro-head"><h1>Blog</h1><a class="rss-link" href="/blog/feed.xml">RSS</a></div><p class="opening-line">Field notes and news from the new frontier of AI, Identity, and Cloud Security</p></section>
     ${posts.length ? `<section class="note-index" aria-label="Field notes">${posts.map((post, index) => noteRow(post, { latest: index === 0 })).join('')}</section>` : '<section class="empty-state"><h2>A new chapter is on the way.</h2><p>Check back soon for the first field note.</p></section>'}`, { path: '/', origin: seo.origin || '', image: posts[0]?.image || null, posts });
 }
 
@@ -678,7 +679,7 @@ export function blogPage(posts, seo = {}) {
 // article and published is the post date so shares show as an article.
 
 export function postPage(post, seo = {}) {
-  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" decoding="async"></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose">${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
+  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" decoding="async"></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose"${post.copyableCode ? ' data-copyable-code="true"' : ''}>${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
 }
 
 function relatedPosts(post, posts) {

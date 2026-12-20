@@ -127,6 +127,7 @@ const path = require('node:path');
         if (route === '/') {
           assert.ok(await page.locator('.note-row').first().isVisible(), `note row at ${width}`);
           assert.equal(await page.locator('.featured-post').count(), 0);
+          assert.ok(await page.locator('.blog-intro a.rss-link[href="/blog/feed.xml"]').isVisible(), `rss link at ${width}`);
         }
         if (route === '/blog/entra-default-settings-that-you-should-change' && width === 1440) {
           const lefts = await page.evaluate(() => {
@@ -403,6 +404,25 @@ const path = require('node:path');
     assert.equal(desktop.inlineBorder, '1px');
     assert.equal(desktop.inlineBorderColor, 'rgb(50, 48, 44)');
     assert.equal(desktop.inlineBackground, 'rgb(38, 37, 33)');
+    assert.equal(await page.locator('.prose').getAttribute('data-copyable-code'), 'true');
+    const preCount = await page.locator('.prose pre').count();
+    assert.ok(preCount > 0);
+    assert.equal(await page.locator('.prose .code-block').count(), preCount);
+    assert.equal(await page.locator('.prose .code-block .code-copy').count(), preCount);
+    assert.equal(await page.locator('.prose .code-block pre[data-lang="powershell"]').first().evaluate(el => getComputedStyle(el, '::before').left), '14px');
+    await page.evaluate(() => {
+      window.__copiedText = null;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async text => { window.__copiedText = text; } },
+      });
+    });
+    const firstBlock = page.locator('.prose .code-block').first();
+    const expectedCode = await firstBlock.locator('pre code').textContent();
+    await firstBlock.locator('.code-copy').click();
+    assert.equal(await page.evaluate(() => window.__copiedText), expectedCode);
+    assert.equal(await firstBlock.locator('.code-copy').textContent(), 'Copied');
+    assert.match(await firstBlock.locator('[aria-live="polite"]').textContent(), /copied/i);
     for (const width of [700, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       const mobile = await readCodeStyles();
@@ -432,6 +452,9 @@ const path = require('node:path');
     assert.equal(bash.label, '"Shell"');
     assert.equal(bash.paddingTop, '34px');
     assert.equal(bash.cmdlet, 'rgb(247, 255, 0)');
+    assert.equal(await page.locator('.prose').getAttribute('data-copyable-code'), null);
+    assert.equal(await page.locator('.prose .code-copy').count(), 0);
+    assert.equal(await page.locator('.prose .code-block').count(), 0);
     const evilCsp = await page.evaluate(() => window.__cspViolations || []);
     await page.goto(base + '/blog/building-a-secure-agent-for-active-directory-work');
     const json = await page.evaluate(() => {

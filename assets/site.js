@@ -240,8 +240,72 @@ function initSite() {
 }
 function startSite() {
   initSite();
+  initDefensiveCodeCopy();
   initToolboxSchematics();
   initFooterWire();
+}
+
+function copyTextFallback(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  if (!ok) throw new Error('Copy failed');
+}
+
+function initDefensiveCodeCopy() {
+  const blocks = document.querySelectorAll('.prose[data-copyable-code="true"] pre');
+  for (const pre of blocks) {
+    if (pre.closest('.code-block')) continue;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'code-block';
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.append(pre);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy';
+    button.setAttribute('aria-label', 'Copy code');
+    button.textContent = 'Copy';
+
+    const status = document.createElement('span');
+    status.className = 'visually-hidden';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+
+    let resetTimer = 0;
+    button.addEventListener('click', async () => {
+      const text = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+        else copyTextFallback(text);
+      } catch {
+        try {
+          copyTextFallback(text);
+        } catch {
+          status.textContent = 'Copy failed';
+          return;
+        }
+      }
+      clearTimeout(resetTimer);
+      button.textContent = 'Copied';
+      button.dataset.copied = 'true';
+      status.textContent = '';
+      status.textContent = 'Code copied to clipboard';
+      resetTimer = setTimeout(() => {
+        button.textContent = 'Copy';
+        delete button.dataset.copied;
+        status.textContent = '';
+      }, 1800);
+    });
+
+    wrapper.append(button, status);
+  }
 }
 
 function initToolboxSchematics() {

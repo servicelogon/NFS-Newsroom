@@ -466,6 +466,8 @@ test('published notes highlight PowerShell, JSON, and bash, and leave markdown a
   const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
   const ad = posts.find(item => item.slug === 'building-a-secure-agent-for-active-directory-work');
   const evil = posts.find(item => item.slug === 'evilginx-quickstart-guide');
+  assert.equal(ad.copyableCode, true);
+  assert.equal(evil.copyableCode, false);
   assert.equal(ad.html.match(/data-lang="powershell"/g).length, 24);
   assert.match(ad.html, /<span class="hljs-built_in">Get-KdsRootKey<\/span>/);
   assert.match(ad.html, /<span class="hljs-built_in">New-ADServiceAccount<\/span>/);
@@ -495,4 +497,22 @@ test('published posts include the CA Gap Evaluator note in the blog and search i
   assert.match(post.html, /https:\/\/github\.com\/servicelogon\/CAP-Evaluator/);
   assert.doesNotMatch(post.html, /<h1/);
   assert.ok(searchIndex(posts).posts.some(item => item.href === '/blog/introducing-ca-gap-evaluator'));
+});
+
+test('copyableCode frontmatter defaults to false and opts in on postPage; blogPage surfaces quiet RSS link', () => {
+  const defaultPost = parsePost(source('Default', '2026-09-14', '', '```bash\necho hi\n```'), 'default-post');
+  const optedOut = parsePost(source('Opted Out', '2026-09-14', 'copyableCode: false\n', '```bash\necho hi\n```'), 'opted-out');
+  const nonBool = parsePost(source('Non Bool', '2026-09-14', 'copyableCode: yes\n', '```bash\necho hi\n```'), 'non-bool');
+  const optedIn = parsePost(source('Opted In', '2026-09-14', 'copyableCode: true\n', '```powershell\nGet-ADUser\n```'), 'opted-in');
+  assert.equal(defaultPost.copyableCode, false);
+  assert.equal(optedOut.copyableCode, false);
+  assert.equal(nonBool.copyableCode, false);
+  assert.equal(optedIn.copyableCode, true);
+  assert.doesNotMatch(postPage(defaultPost), /data-copyable-code/);
+  assert.doesNotMatch(postPage(optedOut), /data-copyable-code/);
+  assert.doesNotMatch(postPage(nonBool), /data-copyable-code/);
+  assert.match(postPage(optedIn), /<div class="prose" data-copyable-code="true">/);
+  const home = blogPage([optedIn]);
+  assert.match(home, /class="page-intro blog-intro"[\s\S]*<a class="rss-link" href="\/blog\/feed\.xml">RSS<\/a>/);
+  assert.doesNotMatch(home, /class="footer-nav"[\s\S]*\/blog\/feed\.xml/);
 });
