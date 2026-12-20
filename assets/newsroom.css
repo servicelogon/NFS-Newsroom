@@ -130,7 +130,7 @@
   .mobile-filter-toggle[aria-expanded="true"]::after { content:'▴'; }
   #coverage-pulse:not([data-mobile-filters-open="true"]) .newsroom-filter-groups,
   #coverage-pulse:not([data-mobile-filters-open="true"]) .coverage-pulse-note { display:none; }
-  .newsroom-globe-home { width:88px; height:88px; flex:0 0 auto; margin-left:0; }
+  .newsroom-globe-home { order:-1; width:88px; height:88px; flex:0 0 auto; margin-left:0; }
   .newsroom-globe-control { width:88px; height:88px; }
   .filter-pill { padding:0 12px; font-size:14px; }
   .lead-story,.lead-story:not(:has(.story-media)) { grid-template-columns:1fr; align-items:start; padding-bottom:28px; }

@@ -100,6 +100,10 @@ const assert = require('node:assert/strict');
     assert.ok(pulseBand.globeLeft >= pulseBand.stripRight - 1, 'the globe sits to the right of the filter pills');
     assert.ok(pulseBand.globeWidth >= 140, 'the globe keeps its desktop size');
     assert.ok(pulseBand.bandRight - pulseBand.globeRight < 2, 'the globe is right-aligned');
+    assert.equal(await page.evaluate(() => {
+      const band = document.querySelector('.coverage-pulse-band');
+      return band.lastElementChild?.classList.contains('newsroom-globe-home');
+    }), true, 'desktop keeps the globe after the filters in DOM and tab order');
     assert.ok(pulseBand.pills.every(p => p.radius === '999px' && p.height >= 44), 'every category and sector button is a >=44px rounded pill');
     await expect(page.locator('#coverage-pulse [data-topic="vulnerabilities"]')).toBeVisible();
     await expect(page.locator('.coverage-pulse-note')).toHaveText('Select a category or sector to filter. Category numbers show 24-hour volume; Microsoft coverage overlaps other topics.');
@@ -249,12 +253,42 @@ const assert = require('node:assert/strict');
       const collapsedLeadTop = await page.locator('#feed .lead-story').evaluate(el => el.getBoundingClientRect().top);
       assert.ok(collapsedLeadTop < 600, `lead story sits near the fold at ${width}px (${Math.round(collapsedLeadTop)}px)`);
 
-      // Globe button remains visible and opens #watch directly without expanding filters.
+      // On mobile, the globe sits directly below the Newsroom heading, above the "Most coverage" line,
+      // and precedes the filter toggle in DOM and keyboard tab order.
+      const mobilePlacement = await page.evaluate(() => {
+        const title = document.querySelector('.page-title').getBoundingClientRect();
+        const globe = document.querySelector('.newsroom-globe-control').getBoundingClientRect();
+        const lead = document.querySelector('#coverage-pulse-lead').getBoundingClientRect();
+        const toggle = document.querySelector('#mobile-filter-toggle').getBoundingClientRect();
+        const band = document.querySelector('.coverage-pulse-band');
+        return {
+          titleBottom: title.bottom,
+          globeTop: globe.top, globeBottom: globe.bottom, globeWidth: globe.width,
+          leadTop: lead.top, leadBottom: lead.bottom,
+          toggleTop: toggle.top,
+          firstChildIsGlobe: band.firstElementChild?.classList.contains('newsroom-globe-home'),
+        };
+      });
+      assert.equal(mobilePlacement.firstChildIsGlobe, true, `mobile places the globe first in DOM order at ${width}px`);
+      assert.ok(mobilePlacement.globeTop >= mobilePlacement.titleBottom - 1, `globe sits below Newsroom heading at ${width}px`);
+      assert.ok(mobilePlacement.leadTop >= mobilePlacement.globeBottom - 1, `globe sits above the "Most coverage" line at ${width}px`);
+      assert.ok(mobilePlacement.toggleTop >= mobilePlacement.leadBottom - 1, `filters sit below the "Most coverage" line at ${width}px`);
+
+      // Globe button remains visible, tabs directly to the filter toggle, and opens #watch without expanding filters.
       await expect(page.locator('.newsroom-globe-control')).toBeVisible();
+      await page.locator('.newsroom-globe-control').focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'mobile-filter-toggle', `tab moves from globe to filters at ${width}px`);
       await page.locator('.newsroom-globe-control').click();
       await expect(page.locator('#watch')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('#watch')).toBeHidden();
+      assert.ok(await page.locator('.newsroom-globe-control').evaluate(el => el === document.activeElement), `closing #watch returns focus to the mobile globe at ${width}px`);
+      assert.ok(await page.evaluate(() => {
+        const globe = document.querySelector('.newsroom-globe-control').getBoundingClientRect();
+        const lead = document.querySelector('#coverage-pulse-lead').getBoundingClientRect();
+        return lead.top >= globe.bottom - 1;
+      }), `closing #watch keeps the globe above the "Most coverage" line at ${width}px`);
       await expect(page.locator('#mobile-filter-toggle')).toHaveAttribute('aria-expanded', 'false');
 
       // Expanding the disclosure reveals wrapped >=44px Category and Sector pills without overflow.
@@ -311,6 +345,20 @@ const assert = require('node:assert/strict');
     assert.ok(positions.every((top, i) => i === 0 || top > positions[i - 1]), 'mobile visual order follows the ranked DOM');
     await page.setViewportSize({ width: 1440, height: 1000 });
     await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
+    const restoredDesktop = await page.evaluate(() => {
+      const strip = document.querySelector('#coverage-pulse-strip').getBoundingClientRect();
+      const globe = document.querySelector('.newsroom-globe').getBoundingClientRect();
+      const band = document.querySelector('.coverage-pulse-band');
+      return {
+        globeLeft: globe.left, stripRight: strip.right, globeWidth: globe.width,
+        bandRight: band.getBoundingClientRect().right, globeRight: globe.right,
+        lastChildIsGlobe: band.lastElementChild?.classList.contains('newsroom-globe-home'),
+      };
+    });
+    assert.equal(restoredDesktop.lastChildIsGlobe, true, 'returning to desktop restores the globe after filters in DOM order');
+    assert.ok(restoredDesktop.globeLeft >= restoredDesktop.stripRight - 1, 'returning to desktop restores the globe to the right of filters');
+    assert.ok(restoredDesktop.globeWidth >= 140, 'returning to desktop restores globe size');
+    assert.ok(restoredDesktop.bandRight - restoredDesktop.globeRight < 2, 'returning to desktop keeps the globe right-aligned');
     await expect(page.locator('#briefing-view')).toBeVisible();
     await expect(page.locator('#feed > .story')).toHaveCount(40);
     await expect(page.locator('#feed .story-row .story-media img')).toHaveCount(2);

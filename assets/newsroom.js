@@ -809,6 +809,28 @@ function initCoverageWatch() {
   if (watchHashIsOn()) setWatchOpen(true);
 }
 
+function initGlobePlacement() {
+  const band = document.querySelector('.coverage-pulse-band');
+  const home = document.querySelector('.newsroom-globe-home');
+  if (!band || !home) return;
+  const mobile = matchMedia('(max-width: 700px)');
+  const sync = () => {
+    const active = document.activeElement;
+    const preserveFocus = active && home.contains(active);
+    if (mobile.matches) {
+      if (band.firstElementChild !== home) band.prepend(home);
+    } else if (band.lastElementChild !== home) {
+      band.append(home);
+    }
+    if (preserveFocus && document.activeElement !== active && typeof active.focus === 'function') {
+      active.focus({ preventScroll: true });
+    }
+  };
+  sync();
+  mobile.addEventListener('change', sync);
+}
+
+initGlobePlacement();
 initCoverageWatch();
 
 // Quiet wireframe beside the category counts. One still frame when motion is reduced.
