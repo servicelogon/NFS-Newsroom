@@ -244,6 +244,7 @@ const assert = require('node:assert/strict');
       await expect(page.locator('#mobile-filter-toggle')).toHaveAttribute('aria-expanded', 'false');
       await expect(page.locator('#mobile-filter-toggle')).toHaveText('Filters · All coverage · All sectors');
       await expect(page.locator('#newsroom-filter-groups')).toBeHidden();
+      assert.ok(await page.locator('#newsroom-query').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16), `headline filter is at least 16px at ${width}px so iOS does not zoom on focus`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `collapsed controls fit at ${width}px`);
       const collapsedLeadTop = await page.locator('#feed .lead-story').evaluate(el => el.getBoundingClientRect().top);
       assert.ok(collapsedLeadTop < 600, `lead story sits near the fold at ${width}px (${Math.round(collapsedLeadTop)}px)`);
