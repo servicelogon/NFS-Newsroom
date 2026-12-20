@@ -62,13 +62,19 @@ export function createArticleCard(story, { frontPage = false, lead = false, sour
   article.dataset.articleId = story.id;
   article.style.setProperty('--topic-color', topic.color);
   if (isMessageCenterStory(story)) article.classList.add('message-center-story');
-  const tag = document.createElement('span');
-  tag.className = 'topic';
+  const tag = document.createElement('button');
+  tag.type = 'button';
+  tag.className = 'topic story-filter-chip';
+  tag.dataset.filterTopic = topic.id;
+  tag.setAttribute('aria-label', `Filter by ${topic.name}`);
   tag.textContent = topic.name;
   const specificSector = primarySpecificSector(story);
   const sectorTag = specificSector ? (() => {
-    const el = document.createElement('span');
-    el.className = 'story-sector';
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'story-sector story-filter-chip';
+    el.dataset.filterSector = specificSector.id;
+    el.setAttribute('aria-label', `Filter by ${specificSector.name}`);
     el.textContent = specificSector.name;
     return el;
   })() : null;

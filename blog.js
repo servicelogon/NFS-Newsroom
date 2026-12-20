@@ -91,7 +91,7 @@ export function tagSlug(tag) {
 export function collectTags(posts) {
   const tags = new Map();
   for (const post of posts) {
-    for (const tag of post.tags) {
+    for (const tag of post.tags || []) {
       const slug = tagSlug(tag);
       if (!slug) continue;
       const label = String(tag).trim();
@@ -459,6 +459,7 @@ export function parsePost(source, slug, { includeDrafts = false } = {}) {
     author: typeof data.author === 'string' ? data.author : 'Nathan Hess',
     tags: Array.isArray(data.tags) ? data.tags.filter(tag => typeof tag === 'string').slice(0, 5) : [],
     draft: data.draft === true, sample: data.sample === true,
+    copyableCode: data.copyableCode === true,
     showDeck: data.showDeck !== false,
     ...(image ? { image, imageAlt: typeof data.imageAlt === 'string' && data.imageAlt.trim() ? data.imageAlt.trim() : title } : {}),
     minutes: Math.max(1, Math.ceil(body.trim().split(/\s+/).length / 220)),
@@ -517,6 +518,8 @@ const TOOLBOX = [
     launchHref: 'https://servicelogon.github.io/CAP-Evaluator/',
     launchLabel: 'Check the gaps (opens in a new tab)',
     sourceHref: 'https://github.com/servicelogon/CAP-Evaluator',
+    guideHref: '/blog/introducing-ca-gap-evaluator',
+    guideLabel: 'Read the walkthrough',
   },
   {
     id: 'copilot-security-trail',
@@ -531,7 +534,7 @@ const TOOLBOX = [
     id: 'passkey-aaguid-lookup',
     title: 'Passkey AAGUID Lookup',
     description: 'Match an AAGUID to its passkey provider, or browse the directory.',
-    visual: `<div class="tool-visual lookup-visual" aria-hidden="true"><span class="lookup-prompt">AAGUID → PROVIDER</span><div class="lookup-code">xxxxxxxx-xxxx-xxxx<br>-xxxx-xxxxxxxxxxxx</div><span class="lookup-answer">A little less mystery.</span></div>`,
+    visual: `<div class="tool-visual lookup-visual" aria-hidden="true"><span class="lookup-prompt">AAGUID → PROVIDER</span><div class="lookup-code"><span class="lookup-line">xxxxxxxx-xxxx-xxxx</span><span class="lookup-line">-xxxx-xxxxxxxxxxxx</span></div><span class="lookup-answer">A little less mystery.</span></div>`,
     launchHref: 'https://servicelogon.github.io/PasskeyLookup/',
     launchLabel: 'Meet your passkey (opens in a new tab)',
     sourceHref: 'https://github.com/servicelogon/PasskeyLookup',
@@ -555,16 +558,29 @@ export const SITE_TOOLS = TOOLBOX.map(tool => ({
 }));
 
 function toolCard(tool) {
+  const guide = tool.guideHref && tool.guideLabel
+    ? `<p class="tool-guide"><a href="${escapeHtml(tool.guideHref)}">${escapeHtml(tool.guideLabel)}</a></p>`
+    : '';
   const note = tool.note ? `<p class="tool-note">${escapeHtml(tool.note)}</p>` : '';
-  return `<article class="tool-row" id="${escapeHtml(tool.id)}">${tool.visual}<div class="tool-copy"><h2>${escapeHtml(tool.title)}</h2><p>${escapeHtml(tool.description)}</p>${note}</div><div class="tool-actions"><a class="tool-launch btn btn-primary" href="${escapeHtml(tool.launchHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tool.launchLabel)}">Open</a><a class="source-link btn btn-ghost" href="${escapeHtml(tool.sourceHref)}" target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub (opens in a new tab)">Source</a></div></article>`;
+  return `<article class="tool-row" id="${escapeHtml(tool.id)}">${tool.visual}<div class="tool-copy"><h2>${escapeHtml(tool.title)}</h2><p>${escapeHtml(tool.description)}</p>${guide}${note}</div><div class="tool-actions"><a class="tool-launch btn btn-primary" href="${escapeHtml(tool.launchHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tool.launchLabel)}">Open</a><a class="source-link btn btn-ghost" href="${escapeHtml(tool.sourceHref)}" target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub (opens in a new tab)">Source</a></div></article>`;
 }
 
-// Published posts plus SITE_TOOLS. The client reads this JSON; news headlines
-// are merged in elsewhere and may include a `source` field.
+// Published posts, tag archives, and SITE_TOOLS. The client reads this JSON;
+// news headlines are merged in elsewhere and may include `source` and `category`.
 
 export function searchIndex(posts = []) {
   return {
-    posts: posts.map(post => ({ title: post.title, href: `/blog/${post.slug}`, description: post.description })),
+    posts: posts.map(post => ({
+      title: post.title,
+      href: `/blog/${post.slug}`,
+      description: post.description,
+      tags: Array.isArray(post.tags) ? post.tags : [],
+    })),
+    tags: collectTags(posts).map(tag => ({
+      title: tag.label,
+      href: `/blog/tag/${tag.slug}`,
+      description: 'Tag archive',
+    })),
     tools: SITE_TOOLS,
   };
 }
@@ -670,7 +686,7 @@ const noteRow = (post, { latest = false } = {}) => {
 
 export function blogPage(posts, seo = {}) {
   return layout('Blog', 'Notes, ideas, and field guides on identity and cloud security by Nathan Hess.', 'Blog', `
-    <section class="page-intro blog-intro"><h1>Blog</h1><p class="opening-line">Field notes and news from the new frontier of AI, Identity, and Cloud Security</p></section>
+    <section class="page-intro blog-intro"><div class="blog-intro-head"><h1>Blog</h1><a class="rss-link" href="/blog/feed.xml">RSS</a></div><p class="opening-line">Field notes and news from the new frontier of AI, Identity, and Cloud Security</p></section>
     ${posts.length ? `<section class="note-index" aria-label="Field notes">${posts.map((post, index) => noteRow(post, { latest: index === 0 })).join('')}</section>` : '<section class="empty-state"><h2>A new chapter is on the way.</h2><p>Check back soon for the first field note.</p></section>'}`, { path: '/', origin: seo.origin || '', image: posts[0]?.image || null, posts });
 }
 
@@ -678,7 +694,7 @@ export function blogPage(posts, seo = {}) {
 // article and published is the post date so shares show as an article.
 
 export function postPage(post, seo = {}) {
-  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" decoding="async"></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose">${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
+  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" decoding="async"></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose"${post.copyableCode ? ' data-copyable-code="true"' : ''}>${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
 }
 
 function relatedPosts(post, posts) {

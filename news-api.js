@@ -85,5 +85,11 @@ export function newsPage(snapshot, options = {}) {
 export function headlineSearch(snapshot, query = '') {
   const q = query.toLowerCase();
   return { articles: indexFor(snapshot).entries.filter(entry => entry.text.includes(q)).slice(0, q ? 20 : 8)
-    .map(({ article }) => ({ title: article.title, url: article.url, source: article.source, stale: Boolean(article.stale) })) };
+    .map(({ article }) => ({
+      title: article.title,
+      url: article.url,
+      source: article.source,
+      category: article.category || article.topic || '',
+      stale: Boolean(article.stale),
+    })) };
 }

@@ -71,8 +71,11 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#sector-filter-strip [data-sector]')).toHaveCount(7);
     await expect(page.locator('#topic-select')).toHaveCount(0);
     await expect(page.locator('#coverage-pulse summary, .pulse-icon, .coverage-pulse-panel')).toHaveCount(0);
+    await expect(page.locator('#mobile-filter-bar')).toBeHidden();
     await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
     await expect(page.locator('#sector-filter-strip')).toBeVisible();
+    await expect(page.locator('#clear-filters')).toBeHidden();
+    await expect(page.locator('#newsroom-query')).toBeVisible();
 
     const pulseBand = await page.evaluate(() => {
       const lead = document.querySelector('#coverage-pulse-lead').getBoundingClientRect();
@@ -181,6 +184,55 @@ const assert = require('node:assert/strict');
     await page.locator('#pulse-all-coverage').click();
     await expect(page.locator('#feed > .story')).toHaveCount(40);
 
+    // N2: Inline keyword filter + URL round-trip + contextual Clear filters pill.
+    await page.locator('#newsroom-query').fill('Rare searchable token');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    await expect(page.locator('#feed .story h2')).toHaveText('Rare searchable token report');
+    await expect(page.locator('#clear-filters')).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Rare searchable token');
+    await page.locator('#coverage-pulse [data-topic="vulnerabilities"]').click();
+    await page.locator('#sector-filter-strip [data-sector="critical-infra"]').click();
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    assert.equal(new URL(page.url()).search, '?topic=vulnerabilities&sector=critical-infra&q=Rare+searchable+token');
+    await page.reload();
+    await expect(page.locator('#newsroom-query')).toHaveValue('Rare searchable token');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    await expect(page.locator('#clear-filters')).toBeVisible();
+    await page.locator('#clear-filters').click();
+    await expect(page.locator('#newsroom-query')).toHaveValue('');
+    await expect(page.locator('#clear-filters')).toBeHidden();
+    await expect(page.locator('#section-title')).toHaveText('Latest coverage');
+    await expect(page.locator('#feed > .story')).toHaveCount(40);
+    assert.equal(new URL(page.url()).search, '');
+
+    // N3: Story card metadata chips act as interactive filter shortcuts without altering UTC timestamps.
+    const healthcareCard = page.locator('#feed .story', { hasText: 'Regional hospital network ransomware incident' });
+    await expect(healthcareCard.locator('button.story-sector[data-filter-sector="healthcare"]')).toHaveAttribute('aria-label', 'Filter by Healthcare');
+    await expect(healthcareCard.locator('button.topic[data-filter-topic="incidents"]')).toHaveAttribute('aria-label', 'Filter by Incidents');
+    await healthcareCard.locator('button.story-sector[data-filter-sector="healthcare"]').click();
+    await expect(page.locator('#section-title')).toHaveText('Healthcare');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    assert.equal(new URL(page.url()).search, '?sector=healthcare');
+    await page.locator('#feed button.topic[data-filter-topic="incidents"]').first().click();
+    await expect(page.locator('#section-title')).toHaveText('Incidents · Healthcare');
+    assert.equal(new URL(page.url()).search, '?topic=incidents&sector=healthcare');
+    await page.locator('#clear-filters').click();
+    await expect(page.locator('#feed > .story')).toHaveCount(40);
+
+    // N4: Quiet Source Directory drawer in .feed-note with XSS-safe rendering and UTC timestamps.
+    await expect(page.locator('#source-directory')).toBeVisible();
+    assert.equal(await page.locator('#source-directory').evaluate(el => el.open), false);
+    await expect(page.locator('#source-directory-summary')).toHaveText('3 sources · 1 reporting');
+    await page.locator('#source-directory-summary').click();
+    assert.equal(await page.locator('#source-directory').evaluate(el => el.open), true);
+    await expect(page.locator('#source-directory-list .source-directory-item')).toHaveCount(3);
+    await expect(page.locator('#source-directory-list')).toContainText('Microsoft Entra Blog');
+    await expect(page.locator('#source-directory-list')).toContainText('Offline Wire');
+    await expect(page.locator('#source-directory-list')).toContainText('<script>never markup</script>');
+    await expect(page.locator('#source-directory-list script')).toHaveCount(0);
+    await page.locator('#source-directory-summary').click();
+    assert.equal(await page.locator('#source-directory').evaluate(el => el.open), false);
+
     // A single DOM ordering is preserved at every breakpoint.
     const desktopOrder = await page.locator('#feed > .story').evaluateAll(nodes => nodes.map(node => node.dataset.articleId));
     assert.deepEqual(desktopOrder, articles.slice(0, 40).map(article => article.id));
@@ -188,7 +240,27 @@ const assert = require('node:assert/strict');
     assert.doesNotMatch(await page.locator('main').innerText(), /The stories worth your attention|headlines shaping the brief|Go beyond the headline/);
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `controls fit at ${width}px`);
+      await expect(page.locator('#mobile-filter-toggle')).toBeVisible();
+      await expect(page.locator('#mobile-filter-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('#mobile-filter-toggle')).toHaveText('Filters · All coverage · All sectors');
+      await expect(page.locator('#newsroom-filter-groups')).toBeHidden();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `collapsed controls fit at ${width}px`);
+      const collapsedLeadTop = await page.locator('#feed .lead-story').evaluate(el => el.getBoundingClientRect().top);
+      assert.ok(collapsedLeadTop < 600, `lead story sits near the fold at ${width}px (${Math.round(collapsedLeadTop)}px)`);
+
+      // Globe button remains visible and opens #watch directly without expanding filters.
+      await expect(page.locator('.newsroom-globe-control')).toBeVisible();
+      await page.locator('.newsroom-globe-control').click();
+      await expect(page.locator('#watch')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#watch')).toBeHidden();
+      await expect(page.locator('#mobile-filter-toggle')).toHaveAttribute('aria-expanded', 'false');
+
+      // Expanding the disclosure reveals wrapped >=44px Category and Sector pills without overflow.
+      await page.locator('#mobile-filter-toggle').click();
+      await expect(page.locator('#mobile-filter-toggle')).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('#newsroom-filter-groups')).toBeVisible();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `expanded controls fit at ${width}px`);
       for (const selector of ['#coverage-pulse-strip', '#sector-filter-strip']) {
         const stripBox = await page.locator(selector).boundingBox();
         assert.ok(stripBox.x >= 0 && stripBox.x + stripBox.width <= width + 1, `${selector} fits at ${width}px`);
@@ -212,6 +284,7 @@ const assert = require('node:assert/strict');
       await page.locator('#coverage-pulse [data-topic="vulnerabilities"]').click();
       await expect(page.locator('#feed > .story')).toHaveCount(2);
       await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
+      await expect(page.locator('#mobile-filter-toggle')).toHaveText('Filters · Vulnerabilities · All sectors');
       await expect(page.locator('#section-title')).toHaveText('Vulnerabilities');
       assert.ok(await page.locator('#section-title').evaluate(el => parseFloat(getComputedStyle(el).fontSize) <= 18));
       assert.ok(await page.locator('#description').evaluate(el => getComputedStyle(el).position === 'absolute' && el.getBoundingClientRect().height <= 1));
@@ -219,6 +292,18 @@ const assert = require('node:assert/strict');
       await page.locator('#pulse-all-coverage').click();
       await expect(page.locator('#feed > .story')).toHaveCount(40);
       await expect(page.locator('#pulse-all-coverage')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#mobile-filter-toggle')).toHaveText('Filters · All coverage · All sectors');
+
+      // Source directory open at narrow widths stays overflow-free.
+      if (width === 320) {
+        await page.locator('#source-directory-summary').click();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'open source directory fits at 320px');
+        await page.locator('#source-directory-summary').click();
+      }
+
+      await page.locator('#mobile-filter-toggle').click();
+      await expect(page.locator('#mobile-filter-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('#newsroom-filter-groups')).toBeHidden();
     }
     assert.deepEqual(await page.locator('#feed > .story').evaluateAll(nodes => nodes.map(node => node.dataset.articleId)), desktopOrder);
     const positions = await page.locator('#feed > .story').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
@@ -341,6 +426,23 @@ const assert = require('node:assert/strict');
     await expect(watchPage.locator('#coverage-watch-sources')).toContainText('in trouble');
     await expect(watchPage.locator('#coverage-watch-headlines a')).toHaveCount(1);
     assert.equal(await watchPage.locator('#coverage-watch-headlines a').getAttribute('target'), '_blank');
+    assert.equal(await watchPage.locator('.coverage-watch-topic-label').first().evaluate(el => getComputedStyle(el).fontWeight), '600');
+    await expect(watchPage.locator('#coverage-watch-controls')).toBeVisible();
+    await expect(watchPage.locator('#coverage-watch-counter')).toHaveText(/^1 \/ \d+$/);
+    const firstWatchHeadline = await watchPage.locator('#coverage-watch-headlines a').textContent();
+    await watchPage.locator('#coverage-watch-next').click();
+    await expect(watchPage.locator('#coverage-watch-counter')).toHaveText(/^2 \/ \d+$/);
+    assert.notEqual(await watchPage.locator('#coverage-watch-headlines a').textContent(), firstWatchHeadline);
+    await watchPage.locator('#coverage-watch-prev').click();
+    await expect(watchPage.locator('#coverage-watch-counter')).toHaveText(/^1 \/ \d+$/);
+    await expect(watchPage.locator('#coverage-watch-headlines a')).toHaveText(firstWatchHeadline);
+    await expect(watchPage.locator('#coverage-watch-pause')).toHaveText('Pause');
+    await expect(watchPage.locator('#coverage-watch-pause')).toHaveAttribute('aria-pressed', 'false');
+    await watchPage.locator('#coverage-watch-pause').click();
+    await expect(watchPage.locator('#coverage-watch-pause')).toHaveText('Resume');
+    await expect(watchPage.locator('#coverage-watch-pause')).toHaveAttribute('aria-pressed', 'true');
+    await watchPage.locator('#coverage-watch-pause').click();
+    await expect(watchPage.locator('#coverage-watch-pause')).toHaveText('Pause');
     const globeSize = await watchPage.locator('#watch .newsroom-globe').evaluate(el => el.getBoundingClientRect().width);
     assert.ok(globeSize >= 280 && globeSize <= 640, `watch globe is ${globeSize}px`);
     await expect.poll(() => watchPage.locator('#watch .newsroom-globe').getAttribute('data-globe-watch-pulse')).toBe('1');
@@ -401,6 +503,15 @@ const assert = require('node:assert/strict');
     await stillWatch.goto(base + '/newsroom#watch');
     await expect(stillWatch.locator('#watch .newsroom-globe')).toBeVisible();
     await expect(stillWatch.locator('#watch .newsroom-globe')).not.toHaveAttribute('data-globe-watch-pulse', '1');
+    await expect(stillWatch.locator('#coverage-watch-pause')).toHaveText('Resume');
+    await expect(stillWatch.locator('#coverage-watch-pause')).toHaveAttribute('aria-pressed', 'true');
+    await expect(stillWatch.locator('#coverage-watch-counter')).toHaveText(/^1 \/ \d+$/);
+    const reducedFirstHeadline = await stillWatch.locator('#coverage-watch-headlines a').textContent();
+    await stillWatch.locator('#coverage-watch-next').click();
+    await expect(stillWatch.locator('#coverage-watch-counter')).toHaveText(/^2 \/ \d+$/);
+    assert.notEqual(await stillWatch.locator('#coverage-watch-headlines a').textContent(), reducedFirstHeadline);
+    await stillWatch.locator('#coverage-watch-prev').click();
+    await expect(stillWatch.locator('#coverage-watch-counter')).toHaveText(/^1 \/ \d+$/);
     const stillFrame = await stillWatch.locator('#watch .newsroom-globe').evaluate(canvas => canvas.toDataURL());
     await stillWatch.waitForTimeout(280);
     assert.equal(await stillWatch.locator('#watch .newsroom-globe').evaluate(canvas => canvas.toDataURL()), stillFrame, 'reduced motion keeps a still watch globe');
@@ -513,6 +624,7 @@ const assert = require('node:assert/strict');
     const coarseContext = await browser.newContext({ ...devices['iPhone 13'] });
     const coarsePage = await coarseContext.newPage();
     await coarsePage.goto(base + '/newsroom');
+    await coarsePage.locator('#mobile-filter-toggle').click();
     await expect(coarsePage.locator('#coverage-pulse [data-topic="cloud"]')).toBeVisible();
     const noHover = await coarsePage.evaluate(() => {
       const button = document.querySelector('#coverage-pulse [data-topic="cloud"]');

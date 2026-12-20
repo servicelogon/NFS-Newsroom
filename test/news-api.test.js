@@ -33,6 +33,7 @@ test('bounded pages preserve full coverage, front-page stories, topic counts and
   assert.equal((await get('/api/news?topic=identity')).articles[0].id, '149');
   const search = await get('/api/search?query=RARE');
   assert.equal(search.articles[0].title, 'Story 149');
+  assert.equal(search.articles[0].category, 'identity');
   assert.equal(search.articles[0].summary, undefined);
   assert.equal(search.articles[0].imageUrl, undefined);
   assert.equal((await get('/api/search?query=Story')).articles.length, 20);

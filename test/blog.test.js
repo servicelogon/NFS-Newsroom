@@ -185,8 +185,10 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(tools, /https:\/\/servicelogon.github.io\/PasskeyLookup\//);
   assert.match(tools, /https:\/\/servicelogon.github.io\/CAP-Evaluator\//);
   assert.match(tools, /https:\/\/servicelogon.github.io\/entra-auth-flow-visualizer\//);
-  assert.match(tools, /https:\/\/github.com\/servicelogon\/CAP-Evaluator/);
-  assert.match(tools, /https:\/\/github.com\/servicelogon\/entra-auth-flow-visualizer/);
+  assert.match(tools, /https:\/\/github\.com\/servicelogon\/CAP-Evaluator/);
+  assert.match(tools, /https:\/\/github\.com\/servicelogon\/entra-auth-flow-visualizer/);
+  assert.match(tools, /<p class="tool-guide"><a href="\/blog\/introducing-ca-gap-evaluator">Read the walkthrough<\/a><\/p>/);
+  assert.match(tools, /<div class="lookup-code"><span class="lookup-line">xxxxxxxx-xxxx-xxxx<\/span><span class="lookup-line">-xxxx-xxxxxxxxxxxx<\/span><\/div>/);
   assert.match(tools, /"title":"Entra Token Lab","href":"\/tools#entra-token-lab"/);
   assert.match(tools, /aria-label="Hit the trail \(opens in a new tab\)"/);
   assert.match(tools, /aria-label="Meet your passkey \(opens in a new tab\)"/);
@@ -208,7 +210,7 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.equal(privacy.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(privacy.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(privacy.headers.get('content-security-policy'), null);
-  assert.equal(privacy.headers.get('content-security-policy-report-only'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://www.bleepstatic.com https://www.csoonline.com https://www.microsoft.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  assert.equal(privacy.headers.get('content-security-policy-report-only'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://trusted-sec.transforms.svdcdn.com https://unit42.paloaltonetworks.com https://www.bleepstatic.com https://www.csoonline.com https://www.malwarebytes.com https://www.microsoft.com https://www.paloaltonetworks.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
   const privacyHtml = await privacy.text();
   assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
   assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
@@ -302,6 +304,8 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(newsroom, /rel="canonical" href="https:\/\/nfs\.example\/newsroom"/);
   assert.match(newsroom, /id="nfs-search-index"/);
   assert.match(newsroom, /"href":"\/blog\/published"/);
+  assert.match(newsroom, /"tags":\["Identity","Cloud Security"\]/);
+  assert.match(newsroom, /"href":"\/blog\/tag\/cloud-security","description":"Tag archive"/);
   assert.match(searchIndexScript([{ slug: 'x', title: '<script>', description: 'note' }]), /\\u003cscript>/);
   assert.match(newsroom, /name="twitter:card" content="summary"/);
   assert.match(newsroom, /rel="icon" type="image\/png" sizes="32x32" href="\/assets\/favicon-32\.png\?v=[a-f0-9]{12}"/);
@@ -466,6 +470,8 @@ test('published notes highlight PowerShell, JSON, and bash, and leave markdown a
   const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
   const ad = posts.find(item => item.slug === 'building-a-secure-agent-for-active-directory-work');
   const evil = posts.find(item => item.slug === 'evilginx-quickstart-guide');
+  assert.equal(ad.copyableCode, true);
+  assert.equal(evil.copyableCode, false);
   assert.equal(ad.html.match(/data-lang="powershell"/g).length, 24);
   assert.match(ad.html, /<span class="hljs-built_in">Get-KdsRootKey<\/span>/);
   assert.match(ad.html, /<span class="hljs-built_in">New-ADServiceAccount<\/span>/);
@@ -495,4 +501,22 @@ test('published posts include the CA Gap Evaluator note in the blog and search i
   assert.match(post.html, /https:\/\/github\.com\/servicelogon\/CAP-Evaluator/);
   assert.doesNotMatch(post.html, /<h1/);
   assert.ok(searchIndex(posts).posts.some(item => item.href === '/blog/introducing-ca-gap-evaluator'));
+});
+
+test('copyableCode frontmatter defaults to false and opts in on postPage; blogPage surfaces quiet RSS link', () => {
+  const defaultPost = parsePost(source('Default', '2026-09-14', '', '```bash\necho hi\n```'), 'default-post');
+  const optedOut = parsePost(source('Opted Out', '2026-09-14', 'copyableCode: false\n', '```bash\necho hi\n```'), 'opted-out');
+  const nonBool = parsePost(source('Non Bool', '2026-09-14', 'copyableCode: yes\n', '```bash\necho hi\n```'), 'non-bool');
+  const optedIn = parsePost(source('Opted In', '2026-09-14', 'copyableCode: true\n', '```powershell\nGet-ADUser\n```'), 'opted-in');
+  assert.equal(defaultPost.copyableCode, false);
+  assert.equal(optedOut.copyableCode, false);
+  assert.equal(nonBool.copyableCode, false);
+  assert.equal(optedIn.copyableCode, true);
+  assert.doesNotMatch(postPage(defaultPost), /data-copyable-code/);
+  assert.doesNotMatch(postPage(optedOut), /data-copyable-code/);
+  assert.doesNotMatch(postPage(nonBool), /data-copyable-code/);
+  assert.match(postPage(optedIn), /<div class="prose" data-copyable-code="true">/);
+  const home = blogPage([optedIn]);
+  assert.match(home, /class="page-intro blog-intro"[\s\S]*<a class="rss-link" href="\/blog\/feed\.xml">RSS<\/a>/);
+  assert.doesNotMatch(home, /class="footer-nav"[\s\S]*\/blog\/feed\.xml/);
 });

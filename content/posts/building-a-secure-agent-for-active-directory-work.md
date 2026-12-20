@@ -10,6 +10,7 @@ tags:
   - Automation
   - Active Directory
 draft: false
+copyableCode: true
 ---
 ### What We Are Doing
 

@@ -1,16 +1,18 @@
 import { itemMatchesQuery } from './search.js';
+import { TOPIC_BY_ID } from './news-topics.js';
 
 function readSearchIndex() {
   const node = document.getElementById('nfs-search-index');
-  if (!node) return { posts: [], tools: [] };
+  if (!node) return { posts: [], tags: [], tools: [] };
   try {
     const data = JSON.parse(node.textContent);
     return {
       posts: Array.isArray(data.posts) ? data.posts : [],
+      tags: Array.isArray(data.tags) ? data.tags : [],
       tools: Array.isArray(data.tools) ? data.tools : [],
     };
   } catch {
-    return { posts: [], tools: [] };
+    return { posts: [], tags: [], tools: [] };
   }
 }
 
@@ -18,36 +20,98 @@ function collectResults(index, articles, query) {
   const q = String(query || '').trim().toLowerCase();
   const posts = index.posts.filter(item => itemMatchesQuery(item, q)).map(item => ({ ...item, kind: 'post', group: 'Posts' }));
   const tools = index.tools.filter(item => itemMatchesQuery(item, q)).map(item => ({ ...item, kind: 'tool', group: 'Tools' }));
+  const tags = q
+    ? (index.tags || []).filter(item => itemMatchesQuery(item, q)).slice(0, 5).map(item => ({ ...item, kind: 'tag', group: 'Tags' }))
+    : [];
   const headlines = articles
     .filter(item => item && typeof item.title === 'string' && typeof item.url === 'string' && itemMatchesQuery({ title: item.title, description: item.summary, source: item.source }, q))
     .slice(0, q ? 20 : 8)
-    .map(item => ({
-      title: item.title,
-      href: item.url,
-      description: item.source || '',
-      kind: 'news',
-      group: 'Newsroom',
-      external: true,
-    }));
-  return [...posts, ...tools, ...headlines];
+    .map(item => {
+      const topic = item.category && item.category !== 'all' ? TOPIC_BY_ID.get(item.category) : null;
+      const description = [item.source, topic?.name].filter(Boolean).join(' · ');
+      return {
+        title: item.title,
+        href: item.url,
+        description,
+        kind: 'news',
+        group: 'Newsroom',
+        external: true,
+      };
+    });
+  return [...posts, ...tools, ...tags, ...headlines];
 }
 
 
 function initSite() {
   // Newsroom uses this file too; skip menu wiring if the page has no hamburger.
   const menu = document.querySelector('.site-menu');
-  if (menu) {
+  const menuSummary = menu?.querySelector('summary');
+  const menuNav = menu?.querySelector('nav');
+  let menuInertState = null;
+
+  function setMenuInert(active) {
+    if (active) {
+      if (menuInertState) return;
+      const targets = [
+        document.querySelector('.skip'),
+        document.querySelector('.brand'),
+        document.querySelector('.desktop-nav'),
+        document.querySelector('.search-toggle'),
+        document.querySelector('main'),
+        document.querySelector('.site-footer'),
+      ].filter(Boolean);
+      menuInertState = targets.map(element => [element, element.inert]);
+      menuInertState.forEach(([element]) => { element.inert = true; });
+    } else if (menuInertState) {
+      menuInertState.forEach(([element, wasInert]) => { element.inert = wasInert; });
+      menuInertState = null;
+    }
+  }
+
+  function closeMenu({ restoreFocus = false } = {}) {
+    if (!menu) return;
+    if (menu.open) menu.open = false;
+    menuSummary?.setAttribute('aria-label', 'Open navigation menu');
+    document.documentElement.classList.remove('nav-open');
+    setMenuInert(false);
+    if (restoreFocus) menuSummary?.focus();
+  }
+
+  let mobileSearchButton = null;
+  if (menu && menuSummary) {
+    if (menuNav && !menuNav.querySelector('.mobile-menu-search')) {
+      mobileSearchButton = document.createElement('button');
+      mobileSearchButton.type = 'button';
+      mobileSearchButton.className = 'mobile-menu-search';
+      mobileSearchButton.textContent = 'Search';
+      menuNav.append(mobileSearchButton);
+    }
     menu.addEventListener('toggle', () => {
-      menu.querySelector('summary').setAttribute('aria-label', menu.open ? 'Close navigation menu' : 'Open navigation menu');
+      menuSummary.setAttribute('aria-label', menu.open ? 'Close navigation menu' : 'Open navigation menu');
       document.documentElement.classList.toggle('nav-open', menu.open);
+      setMenuInert(menu.open);
     });
     document.addEventListener('click', event => {
-      if (!menu.contains(event.target)) menu.open = false; // click outside closes the menu
+      if (menu.open && !menu.contains(event.target)) closeMenu();
     });
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && menu.open && !document.querySelector('.command-palette:not([hidden])')) {
-        menu.open = false;
-        menu.querySelector('summary').focus(); // return focus to the hamburger
+      if (!menu.open || document.querySelector('.command-palette:not([hidden])')) return;
+      if (event.key === 'Escape') {
+        closeMenu({ restoreFocus: true });
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusables = [menuSummary, ...menu.querySelectorAll('nav a[href], nav button:not([disabled])')];
+        const first = focusables[0];
+        const last = focusables.at(-1);
+        if (!first || !last) return;
+        if (event.shiftKey && (document.activeElement === first || !menu.contains(document.activeElement))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !menu.contains(document.activeElement))) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     });
   }
@@ -148,14 +212,14 @@ function initSite() {
     }
   }
 
-  function openPalette() {
+  function openPalette(returnFocus = null) {
     if (!root.hidden) {
       input.focus();
       input.select();
       return;
     }
-    lastFocus = document.activeElement;
-    menu && (menu.open = false);
+    lastFocus = returnFocus || document.activeElement;
+    closeMenu();
     backgroundState = background.map(element => [element, element.inert]);
     background.forEach(element => { element.inert = true; });
     root.hidden = false;
@@ -196,7 +260,11 @@ function initSite() {
     const option = event.target.closest('[role="option"]');
     if (option) openResult(items[Number(option.dataset.index)]);
   });
-  document.querySelector('.search-toggle')?.addEventListener('click', openPalette);
+  document.querySelector('.search-toggle')?.addEventListener('click', () => openPalette());
+  mobileSearchButton?.addEventListener('click', () => {
+    closeMenu();
+    openPalette(document.querySelector('.search-toggle') || menuSummary);
+  });
   input.addEventListener('input', () => {
     // Cancel immediately: an earlier response cannot overwrite a newer query.
     searchController?.abort();
@@ -240,8 +308,72 @@ function initSite() {
 }
 function startSite() {
   initSite();
+  initDefensiveCodeCopy();
   initToolboxSchematics();
   initFooterWire();
+}
+
+function copyTextFallback(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  if (!ok) throw new Error('Copy failed');
+}
+
+function initDefensiveCodeCopy() {
+  const blocks = document.querySelectorAll('.prose[data-copyable-code="true"] pre');
+  for (const pre of blocks) {
+    if (pre.closest('.code-block')) continue;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'code-block';
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.append(pre);
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy';
+    button.setAttribute('aria-label', 'Copy code');
+    button.textContent = 'Copy';
+
+    const status = document.createElement('span');
+    status.className = 'visually-hidden';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+
+    let resetTimer = 0;
+    button.addEventListener('click', async () => {
+      const text = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+        else copyTextFallback(text);
+      } catch {
+        try {
+          copyTextFallback(text);
+        } catch {
+          status.textContent = 'Copy failed';
+          return;
+        }
+      }
+      clearTimeout(resetTimer);
+      button.textContent = 'Copied';
+      button.dataset.copied = 'true';
+      status.textContent = '';
+      status.textContent = 'Code copied to clipboard';
+      resetTimer = setTimeout(() => {
+        button.textContent = 'Copy';
+        delete button.dataset.copied;
+        status.textContent = '';
+      }, 1800);
+    });
+
+    wrapper.append(button, status);
+  }
 }
 
 function initToolboxSchematics() {
@@ -261,7 +393,13 @@ function initToolboxSchematics() {
   let index = 0;
 
   function renderLines(first, second, label) {
-    code.replaceChildren(document.createTextNode(first), document.createElement('br'), document.createTextNode(second));
+    const top = document.createElement('span');
+    top.className = 'lookup-line';
+    top.textContent = first;
+    const bottom = document.createElement('span');
+    bottom.className = 'lookup-line';
+    bottom.textContent = second;
+    code.replaceChildren(top, bottom);
     answer.textContent = label;
   }
 
