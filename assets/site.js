@@ -428,22 +428,36 @@ function initToolboxSchematics() {
   reduce.addEventListener('change', () => { if (reduce.matches) stopCycle(); });
 }
 
-// A topographic map of uncharted ground above the footer name. The terrain shifts slowly and the
-// pointer raises a hill under it. One still frame when motion is reduced.
+// A topographic relief of uncharted ground above the footer name, seen at an angle. Contours sit at
+// their true height, hills hide what is behind them, and slopes are lit from the upper left.
+// The terrain shifts very slowly and the pointer raises a hill under it. One still frame when
+// motion is reduced.
 function initFooterContours() {
   const canvas = document.querySelector('.footer-contours');
   const ctx = canvas?.getContext('2d');
   if (!ctx) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const cell = 7; // px between height samples
-  const levels = 13;
-  const frameGap = 1000 / 30 - 4; // the drift is slow, so about 30fps is plenty
+  const cellY = 4; // screen px between ground rows
+  const step = 0.12; // noise height between contours
+  const relief = 92; // px a noise height of 1 rises, at the near edge
+  const depth = 600; // ground units from the near edge to the far one; 1 unit is 1px at the near edge
+  const recede = 1.1; // how strongly the far edge shrinks
+  const speed = 0.4;
+  const tones = 6; // brightness steps from the shaded side to the lit side
+  const idleGap = 1000 / 20 - 4; // the drift is slow, so about 20fps is plenty until the pointer arrives
+  const activeGap = 1000 / 30 - 4;
   const pointer = { x: 0, y: 0, targetX: 0, targetY: 0, lift: 0, targetLift: 0 };
   let width = 0;
   let height = 0;
+  let cellX = 6; // screen px between sight lines; wider on very wide pages to cap the work
   let columns = 0;
   let rows = 0;
   let heights = new Float32Array(0);
+  let screenY = new Float32Array(0);
+  let clearance = new Float32Array(0); // px above the nearer ground's skyline; negative is hidden
+  let scales = new Float32Array(0); // perspective scale of each row, far to near
+  let distances = new Float32Array(0); // ground units from the near edge
+  let grounds = new Float32Array(0); // screen y of each row at zero height
   let frame = 0;
   let running = false;
   let elapsed = 0;
@@ -479,77 +493,138 @@ function initFooterContours() {
     canvas.width = Math.max(1, Math.round(width * dpr));
     canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    columns = Math.ceil(width / cell) + 1;
-    rows = Math.ceil(height / cell) + 1;
+    const horizon = height * 0.24;
+    const near = height + relief; // past the bottom edge, so even high ground fills the frame
+    cellX = Math.max(6, width / 300);
+    columns = Math.ceil(width / cellX) + 1;
+    rows = Math.ceil((near - horizon) / cellY) + 1;
     heights = new Float32Array(columns * rows);
+    screenY = new Float32Array(columns * rows);
+    clearance = new Float32Array(columns * rows);
+    scales = new Float32Array(rows);
+    distances = new Float32Array(rows);
+    grounds = new Float32Array(rows);
+    const far = 1 / (1 + recede);
+    for (let row = 0; row < rows; row++) {
+      const t = row / (rows - 1);
+      scales[row] = far + (1 - far) * t;
+      distances[row] = ((1 / scales[row] - 1) / recede) * depth;
+      grounds[row] = horizon + (near - horizon) * t;
+    }
   }
 
+  // The ground point under a screen position, ignoring relief.
+  function locate(x, y) {
+    const row = Math.max(0, Math.min(rows - 1, Math.round((y - grounds[0]) / cellY)));
+    return [(x - width / 2) / scales[row], distances[row]];
+  }
+
+  // Each grid column is one line of sight, so walking it from near to far finds what is hidden.
   function survey(seconds) {
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        const x = column * cell;
-        const y = row * cell;
-        let value = noise(x / 230 + seconds * 0.014 + 40, y / 200, seconds * 0.03)
-          + 0.3 * noise(x / 95 + 9, y / 90 + seconds * 0.02, seconds * 0.045 + 7);
+    for (let column = 0; column < columns; column++) {
+      let skyline = Infinity;
+      for (let row = rows - 1; row >= 0; row--) {
+        const at = row * columns + column;
+        const x = (column * cellX - width / 2) / scales[row];
+        const y = distances[row];
+        let value = noise(x / 290 + seconds * 0.014 + 40, y / 250, seconds * 0.03)
+          + 0.2 * noise(x / 135 + 9, y / 135 + seconds * 0.02, seconds * 0.045 + 7);
         if (pointer.lift > 0.001) {
-          value += pointer.lift * 0.75 * Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 9000);
+          value += pointer.lift * 0.6 * Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 12000);
         }
-        heights[row * columns + column] = value;
+        heights[at] = value;
+        screenY[at] = grounds[row] - value * relief * scales[row];
+        clearance[at] = Math.min(40, skyline - screenY[at]);
+        skyline = Math.min(skyline, screenY[at]);
       }
     }
   }
 
-  // Marching squares: join the points where a level crosses each cell's edges.
-  function trace(level) {
-    ctx.beginPath();
+  // How far a cell faces the light, as a tone index.
+  function toneOf(row, a, b, c, d, column) {
+    const across = (b - a + c - d) / 2 / (cellX / scales[row]);
+    const along = (d - a + c - b) / 2;
+    const drift = (column * cellX - width / 2) * (1 / scales[row + 1] - 1 / scales[row]);
+    const toward = (along - across * drift) / (distances[row] - distances[row + 1]);
+    const facing = (across * 0.7 - toward * 0.7) / (Math.hypot(across, toward) || 1);
+    return Math.max(0, Math.min(tones - 1, Math.floor(((facing + 1) / 2) * tones)));
+  }
+
+  // Marching squares, with each piece clipped where the ground in front hides it.
+  function trace(paths) {
+    // Crossing on each edge: x, y, clearance.
+    const cut = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const edge = (slot, from, to, x0, x1, level) => {
+      const t = (level - heights[from]) / (heights[to] - heights[from]);
+      cut[slot] = x0 + (x1 - x0) * t;
+      cut[slot + 1] = screenY[from] + (screenY[to] - screenY[from]) * t;
+      cut[slot + 2] = clearance[from] + (clearance[to] - clearance[from]) * t;
+    };
+    const join = (path, p, q) => {
+      let x0 = cut[p], y0 = cut[p + 1], x1 = cut[q], y1 = cut[q + 1];
+      const c0 = cut[p + 2], c1 = cut[q + 2];
+      if (c0 < 0 && c1 < 0) return;
+      const t = c0 / (c0 - c1);
+      if (c0 < 0) { x0 += (x1 - x0) * t; y0 += (y1 - y0) * t; }
+      else if (c1 < 0) { x1 = x0 + (x1 - x0) * t; y1 = y0 + (y1 - y0) * t; }
+      path.moveTo(x0, y0);
+      path.lineTo(x1, y1);
+    };
     for (let row = 0; row < rows - 1; row++) {
       for (let column = 0; column < columns - 1; column++) {
-        const at = row * columns + column;
-        const a = heights[at] - level;
-        const b = heights[at + 1] - level;
-        const c = heights[at + columns + 1] - level;
-        const d = heights[at + columns] - level;
-        const code = (a > 0 ? 1 : 0) | (b > 0 ? 2 : 0) | (c > 0 ? 4 : 0) | (d > 0 ? 8 : 0);
-        if (code === 0 || code === 15) continue;
-        const x = column * cell;
-        const y = row * cell;
-        const top = () => [x + (cell * a) / (a - b), y];
-        const right = () => [x + cell, y + (cell * b) / (b - c)];
-        const bottom = () => [x + (cell * d) / (d - c), y + cell];
-        const left = () => [x, y + (cell * a) / (a - d)];
-        const join = (from, to) => { ctx.moveTo(...from); ctx.lineTo(...to); };
-        if (code === 1 || code === 14) join(left(), top());
-        else if (code === 2 || code === 13) join(top(), right());
-        else if (code === 3 || code === 12) join(left(), right());
-        else if (code === 4 || code === 11) join(right(), bottom());
-        else if (code === 6 || code === 9) join(top(), bottom());
-        else if (code === 7 || code === 8) join(left(), bottom());
-        else if (code === 5) { join(left(), top()); join(right(), bottom()); }
-        else { join(top(), right()); join(left(), bottom()); }
+        const ia = row * columns + column, ib = ia + 1, id = ia + columns, ic = id + 1;
+        const a = heights[ia], b = heights[ib], c = heights[ic], d = heights[id];
+        const top = Math.floor(Math.max(a, b, c, d) / step);
+        let index = Math.floor(Math.min(a, b, c, d) / step) + 1;
+        if (index > top) continue;
+        if (clearance[ia] < 0 && clearance[ib] < 0 && clearance[ic] < 0 && clearance[id] < 0) continue;
+        if (Math.min(screenY[ia], screenY[ib], screenY[ic], screenY[id]) > height + 2) continue;
+        const x0 = column * cellX, x1 = x0 + cellX;
+        const path = paths[toneOf(row, a, b, c, d, column)];
+        for (; index <= top; index++) {
+          const level = index * step;
+          const code = (a > level ? 1 : 0) | (b > level ? 2 : 0) | (c > level ? 4 : 0) | (d > level ? 8 : 0);
+          if (code === 0 || code === 15) continue;
+          // Slots: 0 top, 3 right, 6 bottom, 9 left.
+          if (a > level !== b > level) edge(0, ia, ib, x0, x1, level);
+          if (b > level !== c > level) edge(3, ib, ic, x1, x1, level);
+          if (d > level !== c > level) edge(6, id, ic, x0, x1, level);
+          if (a > level !== d > level) edge(9, ia, id, x0, x0, level);
+          if (code === 1 || code === 14) join(path, 9, 0);
+          else if (code === 2 || code === 13) join(path, 0, 3);
+          else if (code === 3 || code === 12) join(path, 9, 3);
+          else if (code === 4 || code === 11) join(path, 3, 6);
+          else if (code === 6 || code === 9) join(path, 0, 6);
+          else if (code === 7 || code === 8) join(path, 9, 6);
+          else if (code === 5) { join(path, 9, 0); join(path, 3, 6); }
+          else { join(path, 0, 3); join(path, 9, 6); }
+        }
       }
     }
-    ctx.stroke();
   }
 
   function draw() {
     if (!width || !height) return;
-    survey(elapsed / 1000);
+    survey((elapsed / 1000) * speed);
+    const paths = Array.from({ length: tones }, () => new Path2D());
+    trace(paths);
     ctx.clearRect(0, 0, width, height);
     ctx.lineCap = 'round';
     ctx.strokeStyle = getComputedStyle(canvas).color;
-    for (let i = 0; i < levels; i++) {
-      const index = i % 4 === 2; // every fourth line is heavier, as on a survey map
-      ctx.lineWidth = index ? 1.5 : 1;
-      ctx.globalAlpha = index ? 0.95 : 0.5;
-      trace((i - (levels - 1) / 2) * 0.13);
-    }
+    paths.forEach((path, tone) => {
+      const light = tone / (tones - 1);
+      ctx.globalAlpha = 0.3 + 0.7 * light;
+      ctx.lineWidth = 0.9 + 0.5 * light;
+      ctx.stroke(path);
+    });
     ctx.globalAlpha = 1;
   }
 
   function tick(now) {
     frame = requestAnimationFrame(tick);
     const delta = now - last;
-    if (delta < frameGap) return;
+    const active = pointer.targetLift > 0 || pointer.lift > 0.01;
+    if (delta < (active ? activeGap : idleGap)) return;
     last = now;
     elapsed += Math.min(delta, 100); // resumes where it paused
     pointer.x += (pointer.targetX - pointer.x) * 0.2;
@@ -579,8 +654,7 @@ function initFooterContours() {
   canvas.addEventListener('pointermove', event => {
     if (reduce.matches) return;
     const rect = canvas.getBoundingClientRect();
-    pointer.targetX = event.clientX - rect.left;
-    pointer.targetY = event.clientY - rect.top;
+    [pointer.targetX, pointer.targetY] = locate(event.clientX - rect.left, event.clientY - rect.top);
     if (pointer.lift < 0.02) { pointer.x = pointer.targetX; pointer.y = pointer.targetY; }
     pointer.targetLift = 1;
   });
