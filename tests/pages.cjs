@@ -53,7 +53,7 @@ const path = require('node:path');
         assert.equal(await page.locator('main').count(), 1);
         assert.equal(await page.locator('.footer-logo, .footer-starfield, .footer-sky').count(), 0);
         assert.equal(await page.locator('.social-placeholder').count(), 0);
-        assert.equal(await page.locator('.footer-wire').count(), 1);
+        assert.equal(await page.locator('.footer-contours').count(), 1);
         assert.equal(await page.locator('.footer-name').textContent(), 'New Frontier Security');
         assert.equal(await page.locator('.footer-nav a').count(), 4);
         assert.equal(await page.locator('.footer-nav a[href="/privacy"]').count(), 1);
