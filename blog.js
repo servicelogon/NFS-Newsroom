@@ -615,7 +615,7 @@ function footerBase(active) {
 }
 
 function siteFooter(active) {
-  return `<footer class="site-footer"><div class="footer-mark"><canvas class="footer-wire" width="180" height="180" aria-hidden="true"></canvas></div>${footerBase(active)}</footer>`;
+  return `<footer class="site-footer"><canvas class="footer-contours" aria-hidden="true"></canvas>${footerBase(active)}</footer>`;
 }
 
 // Shared document used by every public HTML page: SEO head, Ackee tracker,

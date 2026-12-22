@@ -310,7 +310,7 @@ function startSite() {
   initSite();
   initDefensiveCodeCopy();
   initToolboxSchematics();
-  initFooterWire();
+  initFooterContours();
 }
 
 function copyTextFallback(text) {
@@ -428,138 +428,174 @@ function initToolboxSchematics() {
   reduce.addEventListener('change', () => { if (reduce.matches) stopCycle(); });
 }
 
-// The NFS mark as a 3D planet above the footer name: the logo's ring and its four
-// horizontal strokes, drawn as latitude arcs. It turns continuously, leaning in mid-turn so
-// the strokes wrap the sphere, and passes through the exact logo once per revolution.
-// A still logo frame when motion is reduced.
-function initFooterWire() {
-  const canvas = document.querySelector('.footer-wire');
+// A topographic map of uncharted ground above the footer name. The terrain shifts slowly and the
+// pointer raises a hill under it. One still frame when motion is reduced.
+function initFooterContours() {
+  const canvas = document.querySelector('.footer-contours');
   const ctx = canvas?.getContext('2d');
   if (!ctx) return;
-  const deg = Math.PI / 180;
-  // [latitude, start longitude, end longitude], measured from the logo. Longitude -90 / 90 is the limb.
-  const strokes = [[34.1, -90, -9.5], [16, -90, -23.5], [0, -90, 0], [-16.6, 15.8, 90]]
-    .map(([lat, from, to]) => {
-      const samples = [];
-      for (let step = 0; step <= 48; step++) samples.push([lat * deg, (from + ((to - from) * step) / 48) * deg]);
-      return samples;
-    });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const spin = 0.0003; // radians per ms, about 21s per revolution
-  const lean = 0.24;
+  const cell = 7; // px between height samples
+  const levels = 13;
+  const frameGap = 1000 / 30 - 4; // the drift is slow, so about 30fps is plenty
+  const pointer = { x: 0, y: 0, targetX: 0, targetY: 0, lift: 0, targetLift: 0 };
+  let width = 0;
+  let height = 0;
+  let columns = 0;
+  let rows = 0;
+  let heights = new Float32Array(0);
   let frame = 0;
   let running = false;
-  let origin = 0;
-  let targetYaw = 0;
-  let targetTilt = 0;
-  let pointerYaw = 0;
-  let pointerTilt = 0;
+  let elapsed = 0;
+  let last = 0;
+
+  // Gradient noise over x, y and time, roughly -1 to 1.
+  const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const mix = (a, b, t) => a + (b - a) * t;
+  function corner(ix, iy, iz, x, y, z) {
+    let hash = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(iz, 1440662683);
+    hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+    hash = (hash ^ (hash >>> 16)) & 15;
+    const u = hash < 8 ? x : y;
+    const v = hash < 4 ? y : hash === 12 || hash === 14 ? x : z;
+    return (hash & 1 ? -u : u) + (hash & 2 ? -v : v);
+  }
+  function noise(x, y, z) {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const fx = x - ix, fy = y - iy, fz = z - iz;
+    const u = fade(fx), v = fade(fy);
+    const layer = dz => mix(
+      mix(corner(ix, iy, iz + dz, fx, fy, fz - dz), corner(ix + 1, iy, iz + dz, fx - 1, fy, fz - dz), u),
+      mix(corner(ix, iy + 1, iz + dz, fx, fy - 1, fz - dz), corner(ix + 1, iy + 1, iz + dz, fx - 1, fy - 1, fz - dz), u),
+      v,
+    );
+    return mix(layer(0), layer(1), fade(fz));
+  }
 
   function size() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = canvas.clientWidth || 168;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
     canvas.width = Math.max(1, Math.round(width * dpr));
-    canvas.height = canvas.width;
+    canvas.height = Math.max(1, Math.round(height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    columns = Math.ceil(width / cell) + 1;
+    rows = Math.ceil(height / cell) + 1;
+    heights = new Float32Array(columns * rows);
   }
 
-  function point(lat, lon, yaw, tilt) {
-    const x = Math.cos(lat) * Math.sin(lon + yaw);
-    const y = Math.sin(lat);
-    const z = Math.cos(lat) * Math.cos(lon + yaw);
-    return { x, y: y * Math.cos(tilt) - z * Math.sin(tilt), z: y * Math.sin(tilt) + z * Math.cos(tilt) };
-  }
-
-  function pass(yaw, tilt, front, radius, cx, cy) {
-    for (const samples of strokes) {
-      ctx.beginPath();
-      let drawing = false;
-      for (const [lat, lon] of samples) {
-        const p = point(lat, lon, yaw, tilt);
-        if (front !== p.z >= 0) { drawing = false; continue; }
-        const x = cx + p.x * radius;
-        const y = cy - p.y * radius;
-        if (!drawing) { ctx.moveTo(x, y); drawing = true; }
-        else ctx.lineTo(x, y);
+  function survey(seconds) {
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const x = column * cell;
+        const y = row * cell;
+        let value = noise(x / 230 + seconds * 0.014 + 40, y / 200, seconds * 0.03)
+          + 0.3 * noise(x / 95 + 9, y / 90 + seconds * 0.02, seconds * 0.045 + 7);
+        if (pointer.lift > 0.001) {
+          value += pointer.lift * 0.75 * Math.exp(-((x - pointer.x) ** 2 + (y - pointer.y) ** 2) / 9000);
+        }
+        heights[row * columns + column] = value;
       }
-      ctx.stroke();
     }
   }
 
-  function draw(yaw = 0, tilt = 0) {
-    const width = canvas.clientWidth || 168;
-    const radius = width * 0.4;
-    const cx = width / 2;
-    const cy = width / 2;
-    ctx.clearRect(0, 0, width, width);
-    ctx.lineWidth = radius * 0.085; // a touch lighter than the logo's 0.108 stroke-to-radius ratio
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = getComputedStyle(canvas).color;
-    ctx.globalAlpha = 0.16;
-    pass(yaw, tilt, false, radius, cx, cy);
-    ctx.globalAlpha = 1; // opaque, so the thick ring and strokes join without seams
+  // Marching squares: join the points where a level crosses each cell's edges.
+  function trace(level) {
     ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    for (let row = 0; row < rows - 1; row++) {
+      for (let column = 0; column < columns - 1; column++) {
+        const at = row * columns + column;
+        const a = heights[at] - level;
+        const b = heights[at + 1] - level;
+        const c = heights[at + columns + 1] - level;
+        const d = heights[at + columns] - level;
+        const code = (a > 0 ? 1 : 0) | (b > 0 ? 2 : 0) | (c > 0 ? 4 : 0) | (d > 0 ? 8 : 0);
+        if (code === 0 || code === 15) continue;
+        const x = column * cell;
+        const y = row * cell;
+        const top = () => [x + (cell * a) / (a - b), y];
+        const right = () => [x + cell, y + (cell * b) / (b - c)];
+        const bottom = () => [x + (cell * d) / (d - c), y + cell];
+        const left = () => [x, y + (cell * a) / (a - d)];
+        const join = (from, to) => { ctx.moveTo(...from); ctx.lineTo(...to); };
+        if (code === 1 || code === 14) join(left(), top());
+        else if (code === 2 || code === 13) join(top(), right());
+        else if (code === 3 || code === 12) join(left(), right());
+        else if (code === 4 || code === 11) join(right(), bottom());
+        else if (code === 6 || code === 9) join(top(), bottom());
+        else if (code === 7 || code === 8) join(left(), bottom());
+        else if (code === 5) { join(left(), top()); join(right(), bottom()); }
+        else { join(top(), right()); join(left(), bottom()); }
+      }
+    }
     ctx.stroke();
-    pass(yaw, tilt, true, radius, cx, cy);
+  }
+
+  function draw() {
+    if (!width || !height) return;
+    survey(elapsed / 1000);
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = getComputedStyle(canvas).color;
+    for (let i = 0; i < levels; i++) {
+      const index = i % 4 === 2; // every fourth line is heavier, as on a survey map
+      ctx.lineWidth = index ? 1.5 : 1;
+      ctx.globalAlpha = index ? 0.95 : 0.5;
+      trace((i - (levels - 1) / 2) * 0.13);
+    }
     ctx.globalAlpha = 1;
   }
 
-  // Steady turn. The lean is zero on the logo pose and peaks halfway round.
-  function pose(elapsed) {
-    const yaw = (elapsed * spin) % (Math.PI * 2);
-    return { yaw, tilt: lean * (1 - Math.cos(yaw)) / 2 };
-  }
-
   function tick(now) {
-    if (!origin) origin = now;
-    pointerYaw += (targetYaw - pointerYaw) * 0.08;
-    pointerTilt += (targetTilt - pointerTilt) * 0.08;
-    const { yaw, tilt } = pose(now - origin);
-    draw(yaw + pointerYaw, tilt + pointerTilt);
     frame = requestAnimationFrame(tick);
+    const delta = now - last;
+    if (delta < frameGap) return;
+    last = now;
+    elapsed += Math.min(delta, 100); // resumes where it paused
+    pointer.x += (pointer.targetX - pointer.x) * 0.2;
+    pointer.y += (pointer.targetY - pointer.y) * 0.2;
+    pointer.lift += (pointer.targetLift - pointer.lift) * 0.12;
+    draw();
   }
 
   function start() {
     if (running || reduce.matches) return;
     running = true;
-    origin = 0;
+    last = performance.now();
     frame = requestAnimationFrame(tick);
   }
 
   function stop() {
     running = false;
     cancelAnimationFrame(frame);
-    targetYaw = 0;
-    targetTilt = 0;
-    pointerYaw = 0;
-    pointerTilt = 0;
+  }
+
+  function hold() {
+    stop();
+    pointer.lift = pointer.targetLift = 0;
     draw();
   }
 
-  const host = canvas.closest('.footer-mark') || canvas;
-  host.addEventListener('pointermove', event => {
+  canvas.addEventListener('pointermove', event => {
     if (reduce.matches) return;
     const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const nx = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
-    const ny = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
-    targetYaw = nx * 0.32;
-    targetTilt = ny * 0.22;
+    pointer.targetX = event.clientX - rect.left;
+    pointer.targetY = event.clientY - rect.top;
+    if (pointer.lift < 0.02) { pointer.x = pointer.targetX; pointer.y = pointer.targetY; }
+    pointer.targetLift = 1;
   });
-  host.addEventListener('pointerleave', () => {
-    targetYaw = 0;
-    targetTilt = 0;
-  });
+  for (const type of ['pointerleave', 'pointercancel']) {
+    canvas.addEventListener(type, () => { pointer.targetLift = 0; });
+  }
 
+  let visible = false;
   size();
-  reduce.matches ? stop() : start();
-  reduce.addEventListener('change', () => (reduce.matches ? stop() : start()));
-  new ResizeObserver(() => { size(); if (!running) draw(); }).observe(canvas);
+  draw();
+  reduce.addEventListener('change', () => { if (reduce.matches) hold(); else if (visible) start(); });
+  new ResizeObserver(() => { size(); draw(); }).observe(canvas);
   new IntersectionObserver(([entry]) => {
-    if (reduce.matches) return;
-    entry.isIntersecting ? start() : stop();
+    visible = entry.isIntersecting;
+    visible ? start() : stop();
   }).observe(canvas);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSite, { once: true });
