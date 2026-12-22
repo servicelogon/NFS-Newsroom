@@ -345,6 +345,9 @@ const assert = require('node:assert/strict');
     assert.ok(positions.every((top, i) => i === 0 || top > positions[i - 1]), 'mobile visual order follows the ranked DOM');
     await page.setViewportSize({ width: 1440, height: 1000 });
     await expect(page.locator('#coverage-pulse-strip')).toBeVisible();
+    // The media-query change event that moves the globe can arrive a frame after the CSS applies.
+    await expect.poll(() => page.evaluate(() => document.querySelector('.coverage-pulse-band')
+      .lastElementChild?.classList.contains('newsroom-globe-home')), 'returning to desktop moves the globe after the filters').toBe(true);
     const restoredDesktop = await page.evaluate(() => {
       const strip = document.querySelector('#coverage-pulse-strip').getBoundingClientRect();
       const globe = document.querySelector('.newsroom-globe').getBoundingClientRect();

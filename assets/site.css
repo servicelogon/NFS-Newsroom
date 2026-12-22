@@ -80,8 +80,8 @@
 .tag { padding:0; border:0; border-radius:0; font-size:13px; color:var(--muted); background:transparent; }
 .post-tags { display:flex; flex-wrap:wrap; gap:6px 14px; margin:12px 0 0; padding:0; list-style:none; }
 .post-tags li { margin:0; padding:0; }
-.publication .post-tags a.tag { white-space:nowrap; padding:0; font-size:13px; color:var(--tag-color,var(--muted)); border:0; background:transparent; }
-.publication .post-tags a.tag:hover { color:var(--ink); background:transparent; }
+.publication .post-tags a.tag { white-space:nowrap; padding:0; font-size:13px; color:color-mix(in srgb,var(--muted) 80%,var(--bg)); border:0; background:transparent; transition:color .15s ease; }
+.publication .post-tags a.tag:hover,.publication .post-tags a.tag:focus-visible { color:var(--tag-color,var(--ink)); background:transparent; }
 .tag-intro h1 { overflow-wrap:anywhere; }
 .post-meta { display:flex; gap:10px 18px; flex-wrap:wrap; align-items:center; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
 .sample-label { color:var(--muted); }
