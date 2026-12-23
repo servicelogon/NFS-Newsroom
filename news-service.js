@@ -10,6 +10,8 @@ import { FEEDS } from './sources.js';
 import { classify, selectFrontPage } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
 import { externalNewsArticle } from './news-policy.js';
+import { createNewsArchive } from './news-archive.js';
+import { resolveNewsDataDir } from './news-data-dir.js';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const parser = new Parser({
   customFields: {
@@ -42,7 +44,7 @@ function httpsRecordImage(value) {
 }
 
 // Allow only http(s) article/image URLs; drop tracking params and credentials.
-function cleanUrl(value) {
+export function cleanUrl(value) {
   try {
     const url = new URL(String(value || '').trim());
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
@@ -316,19 +318,54 @@ function imageLookupTargets(pending, batches, nowMs) {
   return pending.filter(item => rank.has(item.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id));
 }
 
+async function writeAtomic(file, contents) {
+  await mkdir(dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  await writeFile(temp, contents, { mode: 0o600 });
+  await rename(temp, file); // atomic replace so a crash never leaves a half-written cache
+}
+
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
-export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile = join(ROOT, '.cache/news.json'), ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
-  let cache = null, inflight = null, loaded = false;
+export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
+  let cache = null, inflight = null, loaded = false, pathsReady = false;
+  let resolvedCacheFile = cacheFile || null;
+  let resolvedArchiveFile = archiveFile || (cacheFile ? join(dirname(cacheFile), 'news-archive.json') : null);
+  const archive = createNewsArchive({ archiveFile: resolvedArchiveFile, cleanUrl, now });
   const snapshots = new WeakMap();
   const snapshot = value => {
-    if (!snapshots.has(value)) snapshots.set(value, output(value, minRefreshMs));
+    if (!snapshots.has(value)) snapshots.set(value, output(value, minRefreshMs, archive));
     return snapshots.get(value);
   };
+  async function resolvePaths() {
+    if (pathsReady) return;
+    pathsReady = true;
+    if (resolvedCacheFile) {
+      if (!resolvedArchiveFile) resolvedArchiveFile = join(dirname(resolvedCacheFile), 'news-archive.json');
+      archive.setFile(resolvedArchiveFile);
+      return;
+    }
+    const resolved = await resolveNewsDataDir({
+      env: dataDir ? { NEWS_DATA_DIR: dataDir } : process.env,
+      root,
+    });
+    if (!resolved.dir) {
+      resolvedCacheFile = null;
+      resolvedArchiveFile = null;
+      archive.setFile(null);
+      return;
+    }
+    resolvedCacheFile = join(resolved.dir, 'news.json');
+    resolvedArchiveFile = archiveFile || join(resolved.dir, 'news-archive.json');
+    archive.setFile(resolvedArchiveFile);
+  }
   async function refresh(force = false) {
+    await resolvePaths();
     if (!loaded) {
       loaded = true;
+      await archive.load();
       try {
-        const disk = JSON.parse(await readFile(cacheFile, 'utf8'));
+        if (!resolvedCacheFile) throw new Error('no cache file');
+        const disk = JSON.parse(await readFile(resolvedCacheFile, 'utf8'));
         if (disk.version === 1 && Number.isFinite(disk.checkedAt) && Array.isArray(disk.batches) && disk.batches.every(b => typeof b.source?.name === 'string' && Array.isArray(b.articles))) {
           const byName = new Map(disk.batches.map(b => [b.source.name, b]));
           // Reuse articles by source name if the catalog changed; force a refresh when names don't match.
@@ -383,6 +420,11 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile 
       if (batch?.source?.status !== 'ok') continue;
       for (const item of batch.articles) {
         if (!item?.url || fromFeed.has(item.url) || queued.has(item.url)) continue;
+        const archivedImage = archive.imageUrl(item.url);
+        if (archivedImage) {
+          item.imageUrl = archivedImage;
+          continue;
+        }
         if (Object.prototype.hasOwnProperty.call(remembered, item.url)) {
           if (remembered[item.url]) item.imageUrl = remembered[item.url];
           continue;
@@ -404,12 +446,14 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile 
       }
     }
     cache = { version: 1, checkedAt: now(), updatedAt: successes ? new Date(now()).toISOString() : cache?.updatedAt || null, batches, images };
-    try {
-      await mkdir(dirname(cacheFile), { recursive: true });
-      const temp = `${cacheFile}.${process.pid}.tmp`;
-      await writeFile(temp, JSON.stringify(cache), { mode: 0o600 });
-      await rename(temp, cacheFile); // atomic replace so a crash never leaves a half-written cache
-    } catch (err) { console.warn(`Newsroom cache write failed: ${err.message}`); }
+    const liveArticles = [];
+    for (const batch of batches) for (const item of batch?.articles || []) if (item?.url) liveArticles.push(item);
+    await archive.remember(liveArticles);
+    if (resolvedCacheFile) {
+      try { await writeAtomic(resolvedCacheFile, JSON.stringify(cache)); }
+      catch (err) { console.warn(`Newsroom cache write failed: ${err.message}`); }
+    }
+    snapshots.delete(cache);
     return snapshot(cache);
   }
   return { getNews({ force = false } = {}) {
@@ -419,8 +463,16 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile 
   } };
 }
 
+function publishedArticle(article, stale) {
+  const published = { ...article, stale };
+  delete published.firstSeenAt;
+  delete published.lastSeenAt;
+  if (typeof published.imageUrl === 'string') published.imageUrl = httpsRecordImage(published.imageUrl);
+  return published;
+}
+
 // Flatten batches, drop duplicate URLs, newest first. Used by both TTL hits and fresh refreshes.
-function output(cache, minRefreshMs) {
+function output(cache, minRefreshMs, archive) {
   const unique = new Map();
   const sources = [];
   for (const batch of cache.batches) {
@@ -429,14 +481,20 @@ function output(cache, minRefreshMs) {
       const article = externalNewsArticle(cached);
       if (!article) continue;
       articleCount++;
-      if (!unique.has(article.url)) {
-        const published = { ...article, stale: batch.source.status === 'stale' };
-        if (typeof published.imageUrl === 'string') published.imageUrl = httpsRecordImage(published.imageUrl);
-        unique.set(article.url, published);
-      }
+      if (!unique.has(article.url)) unique.set(article.url, publishedArticle(article, batch.source.status === 'stale'));
     }
     sources.push({ ...batch.source, articleCount });
   }
+  const liveArticles = [...unique.values()].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  const liveUrls = new Set(unique.keys());
+  for (const cached of archive?.archivedOnly(liveUrls) || []) {
+    const article = externalNewsArticle(cached);
+    if (!article || unique.has(article.url)) continue;
+    unique.set(article.url, publishedArticle(article, false));
+  }
   const articles = [...unique.values()].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
-  return { articles, sources, updatedAt: cache.updatedAt, checkedAt: new Date(cache.checkedAt).toISOString(), refreshAvailableAt: new Date(cache.checkedAt + minRefreshMs).toISOString(), frontPageIds: selectFrontPage(articles) };
+  return {
+    articles, liveArticles, sources, updatedAt: cache.updatedAt, checkedAt: new Date(cache.checkedAt).toISOString(),
+    refreshAvailableAt: new Date(cache.checkedAt + minRefreshMs).toISOString(), frontPageIds: selectFrontPage(liveArticles),
+  };
 }

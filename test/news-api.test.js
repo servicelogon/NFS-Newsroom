@@ -132,7 +132,9 @@ test('snapshots are reused, manual refresh is throttled, and stale articles expi
   time += 1001;
   const expired = await service.getNews();
   assert.equal(expired.sources[0].status, 'error');
-  assert.equal(expired.articles.length, 0);
+  assert.equal(expired.articles.length, 1);
+  assert.equal(expired.articles[0].url, 'https://example.com/story');
+  assert.equal(expired.liveArticles.length, 0);
 });
 
 test('compression honors explicit exclusions and module dependencies have content versions', async t => {

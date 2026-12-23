@@ -104,8 +104,7 @@ function localNetworkAddress() { // first non-loopback IPv4 for the LAN preview 
   }
   return null;
 }
-// Tests import this file; only bind a port when it is run as `node server.js`.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+export function startNewsroomServer() {
   const port = Number(process.env.PORT || 3000);
   const server = createAppServer();
   server.listen(port, '0.0.0.0', () => {
@@ -116,4 +115,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   });
   server.on('error', err => { console.error(err.message); process.exitCode = 1; });
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close());
+  return server;
+}
+
+// Tests import this file; only bind a port when it is run as `node server.js`.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startNewsroomServer();
 }
