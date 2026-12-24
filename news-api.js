@@ -37,8 +37,10 @@ const indexes = new WeakMap();
 function indexFor(snapshot) {
   if (!indexes.has(snapshot)) {
     const articles = (snapshot.articles || []).map(externalNewsArticle).filter(Boolean).map(withSectors);
+    const liveSource = Array.isArray(snapshot.liveArticles) ? snapshot.liveArticles : snapshot.articles;
+    const liveArticles = (liveSource || []).map(externalNewsArticle).filter(Boolean).map(withSectors);
     indexes.set(snapshot, {
-      articles, entries: articles.map(article => ({ article, text: searchHaystack(article) })),
+      articles, liveArticles, entries: articles.map(article => ({ article, text: searchHaystack(article) })),
       topicCounts: Object.fromEntries(TOPICS.map(topic => [topic.id, articles.filter(a => matchesTopic(a, topic.id)).length])),
       frontPage: (() => {
         const byId = new Map(articles.map(article => [article.id, article]));
@@ -66,8 +68,8 @@ export function newsPage(snapshot, options = {}) {
   const minute = Math.floor(Date.now() / 60000);
   if (index.pulseMinute !== minute) {
     index.pulseMinute = minute;
-    index.pulseCounts = countLast24h(index.articles, { isMicrosoftStory });
-    index.storiesLast24h = index.articles.filter(article => isWithinLast24h(article.publishedAt)).length;
+    index.pulseCounts = countLast24h(index.liveArticles, { isMicrosoftStory });
+    index.storiesLast24h = index.liveArticles.filter(article => isWithinLast24h(article.publishedAt)).length;
   }
   const articles = matches.slice(offset, offset + limit).map(entry => entry.article);
   return {

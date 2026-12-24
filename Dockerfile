@@ -13,6 +13,7 @@ COPY *.js index.html ./
 COPY assets ./assets
 COPY content ./content
 RUN mkdir -p /app/.cache && chown -R node:node /app
-USER node
+# Entrypoint starts as root only long enough to prepare NEWS_DATA_DIR, then drops to node.
 EXPOSE 3000
+ENTRYPOINT ["node", "docker-entrypoint.js"]
 CMD ["node", "server.js"]

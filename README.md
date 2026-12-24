@@ -24,6 +24,8 @@ SITE_ORIGIN=https://your-host.example npm start
 
 Railway can deploy from the `Dockerfile` and use `GET /health` as a healthcheck. Set `SITE_ORIGIN` in that environment to the deployed origin. Public RSS feeds need no keys or credentials. Tenant-specific Microsoft 365 Message Center and Service Health access is not connected; Message Center items come from a community RSS preview feed inside the Microsoft tab.
 
+`NEWS_DATA_DIR` selects the directory for `news.json` and `news-archive.json`. It defaults to `.cache` under the app root. If that path is missing or unwritable, the server logs a warning and falls back to `.cache`, then to live-only memory. In the container, `NEWS_DATA_DIR` must be `/app/data` or `/app/.cache`. The container entrypoint starts as root only long enough to create the configured directory, `chown` it to `node`, and drop privileges; `server.js` also refuses to run as root.
+
 ## Publish a blog post
 
 Add a lowercase, hyphenated `.md` file to `content/posts`, for example `my-first-field-note.md`:
@@ -71,7 +73,7 @@ All pages have a top-right menu with Blog, Newsroom, and Toolbox. It works with 
 
 - A New Frontier Security newsroom UI with front-page cards, cloud/identity-first filtering, search, and load-more browsing.
 - 25 reviewed public security feeds in `sources.js`, including six Microsoft-focused streams and a community Message Center RSS preview.
-- A paginated `/api/news` endpoint and compact `/api/search` headline search, with normalized metadata, source status, and cache timestamps.
+- A paginated `/api/news` endpoint and compact `/api/search` headline search, with normalized metadata, source status, and cache timestamps. Load-more, topic/sector filters, newsroom keyword search, and Cmd+K search cover a unified 4-week rolling window of live plus archived stories.
 - Automatic feed loading, cached-story labels, and brief availability messages, with no manual refresh or retry controls. Publisher status and refresh timestamps remain available through the API.
 - Coverage pulse counts across the full catalog for the last 24 hours, including vulnerabilities. These are article volumes, not threat severity; Microsoft overlaps other topics.
 - Explicit documentation for unavailable, reference-only, and authentication-required sources in `SOURCE-COVERAGE.md`.
@@ -164,9 +166,11 @@ Do not expose tenant messages through the public RSS API or cache.
 - Feed URLs come from a fixed server-side allowlist; requests cannot supply source URLs or turn the service into a proxy.
 - Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit.
 - Redirects are rejected rather than followed to unreviewed destinations.
-- `.cache/news.json` persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
-- Failed refreshes keep source-specific articles for seven days from the last successful collection; the next refresh drops expired data. Cached stories and unavailable publishers are visibly labeled.
-- Cache writes are atomic; absent or invalid cache JSON causes a cold start.
+- `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
+- `news-archive.json` in the same directory keeps a 4-week rolling archive keyed by canonical URL, with `firstSeenAt`, `lastSeenAt`, and persisted `imageUrl`. Stories still present in the current live batches are never pruned. Archived-only items reuse stored images and do not trigger new Open Graph lookups.
+- Failed refreshes keep source-specific articles for seven days from the last successful collection; the next refresh drops expired live data. Archived stories remain available to paging and search until `lastSeenAt` is older than 28 days. Cached stories and unavailable publishers are visibly labeled.
+- Front-page selection, coverage pulse, and last-24-hour counts stay focused on the current live catalog.
+- Cache and archive writes are atomic (`0600`); absent or invalid JSON causes a cold start or an empty archive.
 - HTML pages use `Cache-Control: no-cache`, so a refresh shows new and edited posts. Missing pages and other errors use `no-store`.
 - Stylesheets, scripts, and images are served with a content hash in the query string (`/assets/site.css?v=<hash>`). A matching hash uses `public, max-age=31536000, immutable`. The same file without that hash uses `public, max-age=300`, so an unversioned URL cannot stay cached for a year.
 - `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. `refresh=1` responses use `no-store`; browser news/search requests revalidate cached query responses so a manual refresh cannot be followed by an older cached filter page. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
@@ -183,7 +187,9 @@ This project is intended for a single local process or private preview, not a ha
 |---|---|
 | `server.js` | HTTP route allowlist and app lifecycle |
 | `news-service.js` | Bounded RSS ingestion, coalescing, disk cache, freshness and retention |
+| `news-archive.js` / `news-data-dir.js` | 4-week rolling archive and writable `NEWS_DATA_DIR` fallback |
 | `news-api.js` | Query validation, paging, full-catalog counts, compact search |
+| `docker-entrypoint.js` | Prepare the data directory as root, then drop to `node` |
 | `http-response.js` / `static-assets.js` | Async response caching, asset registration, dependency versions and precompression |
 | `blog.js` | Markdown parsing/cache, shared shell, field-note and toolbox pages |
 | `index.html` | Newsroom body fragment inside the shared shell |

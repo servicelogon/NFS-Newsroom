@@ -756,4 +756,107 @@ const assert = require('node:assert/strict');
     await browser?.close();
     await new Promise(resolve => server.close(resolve));
   }
+})().catch(error => { console.error(error); process.exitCode = 1; }).then(() => {
+// Option B: archived stories stay in the unified feed, filters, newsroom search, and Cmd+K.
+return (async () => {
+  const { createAppServer, createNewsService, selectFrontPage } = await import('../server.js');
+  const fs = require('node:fs/promises');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'nfs-archive-ui-'));
+  const now = Date.now();
+  const liveItems = Array.from({ length: 42 }, (_, i) => {
+    const published = new Date(now - i * 3600000).toUTCString();
+    const title = i === 0 ? 'Live Kubernetes cloud posture issue' : `Live fixture ${i} cloud headline`;
+    return `<item><title>${title}</title><link>https://example.com/live-${i}</link><pubDate>${published}</pubDate><description>Current catalog story</description><enclosure url="https://example.com/live-${i}.jpg" type="image/jpeg"/></item>`;
+  });
+  await fs.writeFile(path.join(dir, 'news-archive.json'), JSON.stringify({
+    version: 1,
+    articles: {
+      'https://example.com/archived-hospital': {
+        id: 'archivedhospital00000001',
+        title: 'Archived hospital ransomware token',
+        url: 'https://example.com/archived-hospital',
+        source: 'Archive Wire',
+        publishedAt: new Date(now - 10 * 24 * 3600000).toISOString(),
+        summary: 'Rare archived searchable phrase',
+        category: 'incidents',
+        topicScore: 0.8,
+        sectors: ['healthcare'],
+        imageUrl: 'https://example.com/archived.jpg',
+        firstSeenAt: new Date(now - 10 * 24 * 3600000).toISOString(),
+        lastSeenAt: new Date(now - 2 * 24 * 3600000).toISOString(),
+      },
+      'https://example.com/archived-entra': {
+        id: 'archivedentra0000000001',
+        title: 'Archived Entra identity outage',
+        url: 'https://example.com/archived-entra',
+        source: 'Archive Wire',
+        publishedAt: new Date(now - 2 * 3600000).toISOString(),
+        summary: 'Dropped from RSS but published today',
+        category: 'identity',
+        topicScore: 0.99,
+        sectors: ['government'],
+        firstSeenAt: new Date(now - 2 * 3600000).toISOString(),
+        lastSeenAt: new Date(now - 3600000).toISOString(),
+      },
+    },
+  }));
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Fixture</title>${liveItems.join('')}</channel></rss>`;
+  const service = createNewsService({
+    cacheFile: path.join(dir, 'news.json'),
+    archiveFile: path.join(dir, 'news-archive.json'),
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    fetchImpl: async url => {
+      if (String(url).endsWith('/rss')) return new Response(xml);
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+  const snapshot = await service.getNews();
+  const server = createAppServer({ service });
+  let browser;
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await page.route('https://example.com/**', route => route.fulfill({ path: 'test/fixtures/publisher-image.svg', contentType: 'image/svg+xml' }));
+    await page.goto(base + '/newsroom');
+    await expect(page.locator('#feed > .story')).toHaveCount(40);
+    await expect(page.locator('#load-more')).toBeVisible();
+    assert.equal(snapshot.articles.length, 44);
+    assert.equal(snapshot.liveArticles.length, 42);
+    assert.equal(snapshot.frontPageIds.includes('archivedentra0000000001'), false);
+    assert.deepEqual(snapshot.frontPageIds, selectFrontPage(snapshot.liveArticles));
+    const api = await (await fetch(base + '/api/news')).json();
+    assert.equal(api.totalArticles, 44);
+    assert.equal(api.storiesLast24h, snapshot.liveArticles.filter(article => Date.now() - Date.parse(article.publishedAt) <= 86400000).length);
+    assert.equal(api.pulseCounts.identity, 0);
+    await page.locator('#load-more').click();
+    await expect(page.locator('#feed > .story')).toHaveCount(44);
+    await expect(page.locator('#feed .story h2', { hasText: 'Archived hospital ransomware token' })).toHaveCount(1);
+
+    await page.locator('#coverage-pulse [data-topic="incidents"]').click();
+    await expect(page.locator('#feed .story h2')).toHaveText('Archived hospital ransomware token');
+    await page.locator('#sector-filter-strip [data-sector="healthcare"]').click();
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    await page.locator('#clear-filters').click();
+
+    await page.locator('#newsroom-query').fill('Rare archived searchable');
+    await expect(page.locator('#feed > .story')).toHaveCount(1);
+    await expect(page.locator('#feed .story h2')).toHaveText('Archived hospital ransomware token');
+
+    await page.keyboard.press('Meta+K');
+    const palette = page.locator('.command-palette');
+    if (await palette.isHidden()) await page.keyboard.press('Control+K');
+    await expect(palette).toBeVisible();
+    await page.locator('#command-palette-input').fill('Archived hospital ransomware');
+    await expect(page.locator('#command-palette-results')).toContainText('Archived hospital ransomware token');
+    console.log('Archived unified feed, filters, newsroom search, and Cmd+K checks passed.');
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 })().catch(error => { console.error(error); process.exitCode = 1; });
+}).catch(error => { console.error(error); process.exitCode = 1; });
