@@ -9,7 +9,7 @@ test('container data dir validation rejects traversal, relative paths, and locat
   assert.deepEqual(validateContainerDataDir(undefined), { ok: true, dir: '/app/.cache', fallback: false });
   assert.equal(validateContainerDataDir('/app/data').dir, '/app/data');
   assert.equal(validateContainerDataDir('/app/.cache').ok, true);
-  for (const value of ['data', '/app/../etc', '/app/./data', '/etc/passwd', '/app', '/tmp/news', '/app/data/../../etc', '']) {
+  for (const value of ['data', '/app/../etc', '/app/./data', '/etc/passwd', '/app', '/tmp/news', '/app/data/../../etc', '/app/other', '/app/data/nested', '']) {
     if (value === '') {
       assert.equal(validateContainerDataDir(value).dir, '/app/.cache');
       continue;
@@ -37,13 +37,13 @@ test('entrypoint creates a real directory and refuses symlink traversal', async 
   await assert.rejects(() => ensureDirectoryNoFollow(join(root, 'file'), { appRoot: root }), /not a directory/);
 
   const prepared = await prepareDataDirectory({
-    env: { NEWS_DATA_DIR: join(root, 'volume') },
+    env: { NEWS_DATA_DIR: join(root, 'data') },
     appRoot: root,
     uid: process.getuid(),
     gid: process.getgid(),
     warn: () => {},
   });
-  assert.equal(prepared.dir, join(root, 'volume'));
+  assert.equal(prepared.dir, join(root, 'data'));
   assert.equal((await lstat(prepared.dir)).isDirectory(), true);
 
   await mkdir(join(root, 'safe'));

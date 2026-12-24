@@ -1,7 +1,8 @@
 // Container entrypoint: prepare NEWS_DATA_DIR as root, then run the app as `node`.
 // No shell interpolation. Paths are checked with lstat so symlink traversal is rejected.
 import { execFileSync } from 'node:child_process';
-import { chown, lstat, mkdir, readdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { chmod, lchown, lstat, mkdir, open, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startNewsroomServer } from './server.js';
@@ -11,6 +12,11 @@ const NODE_USER = 'node';
 const NODE_UID = 1000;
 const NODE_GID = 1000;
 const SAFE_FILES = new Set(['news.json', 'news-archive.json']);
+const DATA_DIR_MODE = 0o750;
+
+export function allowedContainerDataDirs(appRoot = APP_ROOT) {
+  return new Set([`${appRoot}/data`, `${appRoot}/.cache`]);
+}
 
 export function validateContainerDataDir(value, { appRoot = APP_ROOT } = {}) {
   const fallback = `${appRoot}/.cache`;
@@ -27,8 +33,8 @@ export function validateContainerDataDir(value, { appRoot = APP_ROOT } = {}) {
     return { ok: false, dir: fallback, fallback: true, reason: 'NEWS_DATA_DIR must not contain . or .. segments' };
   }
   const normalized = resolve(raw);
-  if (normalized === appRoot || !normalized.startsWith(`${appRoot}/`)) {
-    return { ok: false, dir: fallback, fallback: true, reason: `NEWS_DATA_DIR must be a directory under ${appRoot}` };
+  if (!allowedContainerDataDirs(appRoot).has(normalized)) {
+    return { ok: false, dir: fallback, fallback: true, reason: `NEWS_DATA_DIR must be ${appRoot}/data or ${appRoot}/.cache` };
   }
   return { ok: true, dir: normalized, fallback: false };
 }
@@ -53,12 +59,13 @@ export async function ensureDirectoryNoFollow(dir, { appRoot = APP_ROOT } = {}) 
     current = `${current}/${part}`;
     const existing = await lstatOrNull(current);
     if (!existing) {
-      await mkdir(current, { mode: 0o750 });
+      await mkdir(current, { mode: DATA_DIR_MODE });
       continue;
     }
     if (existing.isSymbolicLink()) throw new Error(`${current} is a symlink`);
     if (!existing.isDirectory()) throw new Error(`${current} is not a directory`);
   }
+  await chmod(target, DATA_DIR_MODE);
   return target;
 }
 
@@ -71,10 +78,32 @@ function nodeIds() {
   return { uid: NODE_UID, gid: NODE_GID };
 }
 
+async function chownNoFollow(path, uid, gid, { directory = false } = {}) {
+  const nofollow = constants.O_NOFOLLOW || 0;
+  if (nofollow) {
+    const flags = constants.O_RDONLY | nofollow | (directory && constants.O_DIRECTORY ? constants.O_DIRECTORY : 0);
+    let handle;
+    try {
+      handle = await open(path, flags);
+      await handle.chown(uid, gid);
+      return;
+    } catch (err) {
+      if (err?.code === 'ELOOP' || err?.code === 'ENOENT') throw err;
+    } finally {
+      await handle?.close().catch(() => {});
+    }
+  }
+  if (typeof lchown === 'function') {
+    await lchown(path, uid, gid);
+    return;
+  }
+  throw new Error(`Unable to chown ${path} without following symlinks`);
+}
+
 async function chownIfSafeFile(path, uid, gid) {
   const stat = await lstatOrNull(path);
   if (!stat || stat.isSymbolicLink() || !stat.isFile()) return;
-  await chown(path, uid, gid);
+  await chownNoFollow(path, uid, gid);
 }
 
 export async function prepareDataDirectory({
@@ -95,8 +124,9 @@ export async function prepareDataDirectory({
     dir = `${appRoot}/.cache`;
     await ensureDirectoryNoFollow(dir, { appRoot });
   }
+  await chmod(dir, DATA_DIR_MODE);
   if (typeof process.getuid === 'function' && process.getuid() === 0) {
-    await chown(dir, ids.uid, ids.gid);
+    await chownNoFollow(dir, ids.uid, ids.gid, { directory: true });
     try {
       for (const name of await readdir(dir)) {
         if (SAFE_FILES.has(name) || name.endsWith('.tmp') || name.startsWith('.write-probe.')) {
@@ -110,13 +140,22 @@ export async function prepareDataDirectory({
   return { dir, ...ids };
 }
 
-export function dropPrivileges({ uid = NODE_UID, gid = NODE_GID } = {}) {
-  if (typeof process.getuid !== 'function') return;
-  if (process.getuid() !== 0) return;
-  process.setgid(gid);
-  process.setuid(uid);
-  if (process.getuid() === 0 || process.getgid() === 0) {
+export function dropPrivileges({ uid = NODE_UID, gid = NODE_GID, proc = process } = {}) {
+  if (typeof proc.getuid !== 'function') return;
+  if (proc.getuid() !== 0) return;
+  if (typeof proc.setgroups === 'function') proc.setgroups([gid]);
+  else if (typeof proc.initgroups === 'function') proc.initgroups(NODE_USER, gid);
+  else throw new Error('Unable to drop supplementary groups');
+  proc.setgid(gid);
+  proc.setuid(uid);
+  if (proc.getuid() !== uid || proc.getgid() !== gid || proc.getuid() === 0 || proc.getgid() === 0) {
     throw new Error('Failed to drop root privileges');
+  }
+  if (typeof proc.getgroups === 'function') {
+    const groups = proc.getgroups();
+    if (!Array.isArray(groups) || groups.includes(0) || groups.some(group => group !== gid)) {
+      throw new Error('Failed to drop supplementary groups');
+    }
   }
 }
 

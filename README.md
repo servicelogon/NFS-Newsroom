@@ -24,7 +24,7 @@ SITE_ORIGIN=https://your-host.example npm start
 
 Railway can deploy from the `Dockerfile` and use `GET /health` as a healthcheck. Set `SITE_ORIGIN` in that environment to the deployed origin. Public RSS feeds need no keys or credentials. Tenant-specific Microsoft 365 Message Center and Service Health access is not connected; Message Center items come from a community RSS preview feed inside the Microsoft tab.
 
-`NEWS_DATA_DIR` selects the directory for `news.json` and `news-archive.json`. It defaults to `.cache` under the app root. If that path is missing or unwritable, the server logs a warning and falls back to `.cache`, then to live-only memory. The container entrypoint starts as root only long enough to create the configured directory, `chown` it to `node`, and drop privileges; the newsroom process itself does not run as root.
+`NEWS_DATA_DIR` selects the directory for `news.json` and `news-archive.json`. It defaults to `.cache` under the app root. If that path is missing or unwritable, the server logs a warning and falls back to `.cache`, then to live-only memory. In the container, `NEWS_DATA_DIR` must be `/app/data` or `/app/.cache`. The container entrypoint starts as root only long enough to create the configured directory, `chown` it to `node`, and drop privileges; `server.js` also refuses to run as root.
 
 ## Publish a blog post
 

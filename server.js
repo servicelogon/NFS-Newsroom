@@ -104,7 +104,14 @@ function localNetworkAddress() { // first non-loopback IPv4 for the LAN preview 
   }
   return null;
 }
+export function refuseRootProcess({ getuid = process.getuid } = {}) {
+  if (typeof getuid === 'function' && getuid() === 0) {
+    throw new Error('Refusing to start the newsroom as root');
+  }
+}
+
 export function startNewsroomServer() {
+  refuseRootProcess();
   const port = Number(process.env.PORT || 3000);
   const server = createAppServer();
   server.listen(port, '0.0.0.0', () => {

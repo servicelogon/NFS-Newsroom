@@ -114,18 +114,21 @@ test('28-day lastSeenAt pruning keeps live-batch items even when lastSeenAt is o
     articles: {
       'https://example.com/fresh': {
         id: '1'.repeat(24), title: 'Fresh', url: 'https://example.com/fresh', source: 'Fixture',
+        summary: 'Fresh summary', publishedAt: '2026-12-01T00:00:00.000Z',
         firstSeenAt: '2026-12-01T00:00:00.000Z', lastSeenAt: '2026-12-20T00:00:00.000Z',
       },
       'https://example.com/expired': {
         id: '2'.repeat(24), title: 'Expired', url: 'https://example.com/expired', source: 'Fixture',
+        summary: 'Expired summary', publishedAt: '2026-10-01T00:00:00.000Z',
         firstSeenAt: '2026-10-01T00:00:00.000Z', lastSeenAt: '2026-11-20T00:00:00.000Z',
       },
       'https://example.com/live-old': {
         id: '3'.repeat(24), title: 'Still live', url: 'https://example.com/live-old', source: 'Fixture',
+        summary: 'Live summary', publishedAt: '2026-10-01T00:00:00.000Z',
         firstSeenAt: '2026-10-01T00:00:00.000Z', lastSeenAt: '2026-10-01T00:00:00.000Z',
       },
     },
-  }, cleanUrl);
+  }, cleanUrl, { nowMs });
   pruneArchive(archive, { nowMs, liveUrls: new Set(['https://example.com/live-old']), retentionMs: ARCHIVE_RETENTION_MS });
   assert.deepEqual(Object.keys(archive.articles).sort(), ['https://example.com/fresh', 'https://example.com/live-old']);
   assert.equal(ARCHIVE_RETENTION_MS, 28 * 24 * 60 * 60 * 1000);

@@ -1,14 +1,15 @@
 // Bounded feed ingestion and a persisted snapshot; HTTP paging lives in news-api.js.
 import Parser from 'rss-parser';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
+import { MESSAGE_CENTER_IMAGE } from './assets/news-topics.js';
 import { externalNewsArticle } from './news-policy.js';
 import { createNewsArchive } from './news-archive.js';
 import { resolveNewsDataDir } from './news-data-dir.js';
@@ -320,9 +321,14 @@ function imageLookupTargets(pending, batches, nowMs) {
 
 async function writeAtomic(file, contents) {
   await mkdir(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  await writeFile(temp, contents, { mode: 0o600 });
-  await rename(temp, file); // atomic replace so a crash never leaves a half-written cache
+  const temp = `${file}.${randomBytes(16).toString('hex')}.tmp`;
+  try {
+    await writeFile(temp, contents, { flag: 'wx', mode: 0o600 });
+    await rename(temp, file); // atomic replace so a crash never leaves a half-written cache
+  } catch (err) {
+    await unlink(temp).catch(() => {});
+    throw err;
+  }
 }
 
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
@@ -420,7 +426,8 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
       if (batch?.source?.status !== 'ok') continue;
       for (const item of batch.articles) {
         if (!item?.url || fromFeed.has(item.url) || queued.has(item.url)) continue;
-        const archivedImage = archive.imageUrl(item.url);
+        const storedImage = archive.imageUrl(item.url);
+        const archivedImage = storedImage === MESSAGE_CENTER_IMAGE ? storedImage : cleanUrl(storedImage);
         if (archivedImage) {
           item.imageUrl = archivedImage;
           continue;
