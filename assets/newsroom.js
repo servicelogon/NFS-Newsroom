@@ -363,7 +363,7 @@ function render() {
   const more = $('#load-more');
   more.hidden = state.nextOffset === null;
   more.disabled = state.loading;
-  more.textContent = state.loading ? 'Loading…' : `Load more articles (${Math.max(0, state.total - state.stories.length)} remaining)`;
+  more.textContent = state.loading ? 'Loading…' : 'Load More';
   const errorNotice = $('#news-error');
   errorNotice.hidden = !state.error || !state.stories.length;
   errorNotice.textContent = errorNotice.hidden ? '' : 'The latest headlines could not be loaded. Showing the last loaded results.';
