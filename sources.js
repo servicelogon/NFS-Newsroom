@@ -1,7 +1,7 @@
 // Public endpoints verified 2026-09-08. See SOURCE-COVERAGE.md for discovery and exclusions.
 // Canonical final URLs keep automatic redirects disabled. No user-provided URLs.
 // Optional maxBytes raises the 3 MB body limit for one feed. On 2026-12-26 CISA sent 3.01 MB
-// (30 full advisories) and MSRC sent 3.50 MB (a 90-day window); both change size every week.
+// (30 full advisories), and its size changes every week.
 // Optional category:"microsoft" is a source tag; cloud/identity/CVE wording still reclassifies the article.
 export const FEEDS = Object.freeze([
   {
@@ -65,12 +65,6 @@ export const FEEDS = Object.freeze([
   {
     "name": "The Register Security",
     "url": "https://api.theregister.com/api/v1/article?orderBy=published&site_id=2&remapper=rss&query=tag:security"
-  },
-  {
-    "name": "MSRC Security Update Guide",
-    "url": "https://api.msrc.microsoft.com/update-guide/rss",
-    "maxBytes": 10_000_000,
-    "category": "microsoft"
   },
   {
     "name": "Defender for Cloud Blog",

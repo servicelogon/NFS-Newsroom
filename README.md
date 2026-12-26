@@ -72,7 +72,7 @@ All pages have a top-right menu with Blog, Newsroom, and Toolbox. It works with 
 ## What It Includes
 
 - A New Frontier Security newsroom UI with front-page cards, cloud/identity-first filtering, search, and load-more browsing.
-- 25 reviewed public security feeds in `sources.js`, including six Microsoft-focused streams and a community Message Center RSS preview.
+- 24 reviewed public security feeds in `sources.js`, including five Microsoft-focused streams and a community Message Center RSS preview.
 - A paginated `/api/news` endpoint and compact `/api/search` headline search, with normalized metadata, source status, and cache timestamps. Load-more, topic/sector filters, newsroom keyword search, and Cmd+K search cover a unified 4-week rolling window of live plus archived stories.
 - Automatic feed loading, cached-story labels, and brief availability messages, with no manual refresh or retry controls. Publisher status and refresh timestamps remain available through the API.
 - Coverage pulse counts across the full catalog for the last 24 hours, including vulnerabilities. These are article volumes, not threat severity; Microsoft overlaps other topics.
@@ -150,7 +150,6 @@ Newsroom only includes external publishers. NFS articles (by publisher name or s
 
 The Microsoft tab contains public Microsoft-source security updates and the community Message Center preview feed:
 
-- MSRC Security Update Guide
 - Microsoft Security Blog
 - Microsoft Entra Blog
 - Defender for Cloud Blog
@@ -164,7 +163,7 @@ Do not expose tenant messages through the public RSS API or cache.
 ## Caching and Safety
 
 - Feed URLs come from a fixed server-side allowlist; requests cannot supply source URLs or turn the service into a proxy.
-- Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA and MSRC feeds have a 10,000,000-byte limit, set per feed in `sources.js`.
+- Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA feed has a 10,000,000-byte limit, set in `sources.js`.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
 - `news-archive.json` in the same directory keeps a 4-week rolling archive keyed by canonical URL, with `firstSeenAt`, `lastSeenAt`, and persisted `imageUrl`. Stories still present in the current live batches are never pruned. Archived-only items reuse stored images and do not trigger new Open Graph lookups.

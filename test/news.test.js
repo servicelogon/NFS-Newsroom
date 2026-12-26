@@ -58,7 +58,7 @@ test('a feed may raise its own size limit without raising the default', async t 
   assert.deepEqual(sources.map(source => source.status), ['ok', 'error']);
   assert.match(sources[1].error, /size limit/);
   const raised = backend.FEEDS.filter(feed => feed.maxBytes).map(feed => feed.name);
-  assert.deepEqual(raised, ['CISA Advisories', 'MSRC Security Update Guide']);
+  assert.deepEqual(raised, ['CISA Advisories']);
 });
 test('health check is public JSON and does not fetch news', async t => {
   let calls = 0;
@@ -172,21 +172,20 @@ test('Microsoft feeds keep stronger cloud, identity and vulnerability signals ou
   assert.equal(article.category, 'vulnerabilities');
   assert.equal(article.sourceCategory, 'microsoft');
 });
-test('verified catalog contains 25 unique feeds with six Microsoft sources including Message Center preview', () => {
-  assert.equal(backend.FEEDS.length, 25);
-  assert.equal(new Set(backend.FEEDS.map(f=>f.name)).size,25);
+test('verified catalog contains 24 unique feeds with five Microsoft sources including Message Center preview', () => {
+  assert.equal(backend.FEEDS.length, 24);
+  assert.equal(new Set(backend.FEEDS.map(f=>f.name)).size,24);
   assert.deepEqual(
     backend.FEEDS.filter(f => f.category === 'microsoft').map(f => f.name),
     [
       'Microsoft Security Blog',
-      'MSRC Security Update Guide',
       'Defender for Cloud Blog',
       'Microsoft Entra Blog',
       'Microsoft Security Community',
       'MS Message Center',
     ],
   );
-  assert.ok(backend.FEEDS.some(f=>f.name==='MSRC Security Update Guide'));
+  assert.ok(!backend.FEEDS.some(f=>/msrc/i.test(f.name+f.url)));
   assert.ok(backend.FEEDS.some(f=>f.url==='https://msmessagecenter.com/feed.xml'));
   assert.ok(backend.FEEDS.some(f=>f.url==='https://unit42.paloaltonetworks.com/feed/'));
   assert.ok(backend.FEEDS.some(f=>f.url==='https://www.paloaltonetworks.com/blog/feed/'));
