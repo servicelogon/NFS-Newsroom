@@ -48,6 +48,18 @@ test('upstream failures, malformed XML, size limits, timeout and redirects are b
     assert.ok(result.sources.every(s => s.status === 'error' && s.error), mode);
   }
 });
+test('a feed may raise its own size limit without raising the default', async t => {
+  const body = fixture + ' '.repeat(1000);
+  const service = await setup(t, { maxBytes: fixture.length + 10, feeds: [
+    { name: 'Large', url: 'https://example.com/large', maxBytes: body.length + 10 },
+    { name: 'Default', url: 'https://example.com/default' },
+  ], fetchImpl: async () => new Response(body) });
+  const { sources } = await service.getNews();
+  assert.deepEqual(sources.map(source => source.status), ['ok', 'error']);
+  assert.match(sources[1].error, /size limit/);
+  const raised = backend.FEEDS.filter(feed => feed.maxBytes).map(feed => feed.name);
+  assert.deepEqual(raised, ['CISA Advisories', 'MSRC Security Update Guide']);
+});
 test('health check is public JSON and does not fetch news', async t => {
   let calls = 0;
   const server = backend.createAppServer({ service: { getNews: async () => { calls++; return { articles: [], sources: [] }; } } });
@@ -381,4 +393,16 @@ test('RSS images include media thumbnails and encoded pictures, not only enclosu
   assert.equal(byUrl.get('https://example.com/thumb').imageUrl, 'https://example.com/thumb.jpg');
   assert.equal(byUrl.get('https://example.com/encoded').imageUrl, 'https://example.com/encoded.jpg');
   assert.equal(byUrl.get('https://example.com/video').imageUrl, undefined);
+});
+
+test('future-dated stories keep their date but do not lead the newsroom', async t => {
+  const now = Date.parse('2026-12-26T06:00:00Z');
+  const item = (title, date) => `<item><title>${title}</title><link>https://example.com/${encodeURIComponent(title)}</link><description>Entra ID identity token theft</description><pubDate>${new Date(date).toUTCString()}</pubDate></item>`;
+  const service = await setup(t, { now: () => now, fetchImpl: async () => new Response(`<rss version="2.0"><channel><title>Fixture</title>${[
+    item('Entra ID event promo', now + 45 * 86400000), item('Entra ID older story', now - 7200000), item('Entra ID slightly fast clock', now + 600000),
+  ].join('')}</channel></rss>`) });
+  const { articles, frontPageIds } = await service.getNews();
+  assert.deepEqual(articles.map(article => article.title), ['Entra ID slightly fast clock', 'Entra ID older story', 'Entra ID event promo']);
+  assert.equal(articles[2].publishedAt, new Date(now + 45 * 86400000).toISOString());
+  assert.equal(frontPageIds[0], articles[0].id);
 });

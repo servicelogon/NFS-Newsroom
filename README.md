@@ -142,7 +142,7 @@ Unknown, repeated, or invalid parameters return HTTP 400. Callers cannot supply 
 
 `ok` means the latest feed collection succeeded. `stale` means a failed collection retained previous articles; `error` means no usable saved articles remain. Partial or total feed failures still return HTTP 200 with explicit statuses. Unrecoverable service errors return HTTP 500. No news is fabricated.
 
-Articles are sorted newest-first, stripped of fragments and common tracking parameters, and deduplicated by URL; the first source/item wins. Publisher dates are preserved, including future dates, but future/invalid dates do not enter the coverage pulse. The front page selects cloud/identity stories with source diversity. An empty front page offers All coverage. Load-more starts again if the server snapshot changes, preserving a consistent order rather than mixing pages from two refreshes.
+Articles are sorted newest-first, stripped of fragments and common tracking parameters, and deduplicated by URL; the first source/item wins. Publisher dates are preserved, including future dates, but a story dated more than an hour ahead sorts like an undated one until that date arrives, and future/invalid dates do not enter the coverage pulse. The front page selects cloud/identity stories with source diversity. An empty front page offers All coverage. Load-more starts again if the server snapshot changes, preserving a consistent order rather than mixing pages from two refreshes.
 
 Newsroom only includes external publishers. NFS articles (by publisher name or site domain, including subdomains and `SITE_ORIGIN`) and NFS-hosted story images are excluded at ingestion and when reading snapshots, including older disk caches. These exclusions also apply to front-page selection, headline search, topic counts, and coverage pulse. NFS posts remain in Field Notes.
 
@@ -164,7 +164,7 @@ Do not expose tenant messages through the public RSS API or cache.
 ## Caching and Safety
 
 - Feed URLs come from a fixed server-side allowlist; requests cannot supply source URLs or turn the service into a proxy.
-- Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit.
+- Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA and MSRC feeds have a 10,000,000-byte limit, set per feed in `sources.js`.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
 - `news-archive.json` in the same directory keeps a 4-week rolling archive keyed by canonical URL, with `firstSeenAt`, `lastSeenAt`, and persisted `imageUrl`. Stories still present in the current live batches are never pruned. Archived-only items reuse stored images and do not trigger new Open Graph lookups.
@@ -177,6 +177,7 @@ Do not expose tenant messages through the public RSS API or cache.
 - Static assets are read, hashed, and precompressed once at startup. Module imports include dependency hashes, so browsers do not mix versions after a deploy. Dynamic text responses use asynchronous Brotli/gzip with a bounded compression cache and ETags.
 - `sitemap.xml` and `robots.txt` use `no-cache` so new posts and tags show up without waiting out a long cache.
 - Only the documented page routes, `/api/news`, `/api/search`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.
+- The Content Security Policy is enforced. Images may load from any HTTPS host because publishers change image hosts without notice; scripts, connections, and other resources stay limited to this site and its analytics server.
 - Feed strings are plain text, not trusted markup. Frontend consumers should render them with text APIs, not `innerHTML`.
 
 This project is intended for a single local process or private preview, not a hardened public deployment. The newsroom interactions and styles are external modules/assets; the shell embeds a non-executable JSON search index.

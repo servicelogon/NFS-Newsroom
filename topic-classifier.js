@@ -281,14 +281,21 @@ export function classify({ title = '', summary = '', rssCategories = [], source,
   return result;
 }
 
+// Publishers date event promotions weeks ahead. Until that date arrives they
+// sort like undated stories, so they cannot lead the page. An hour of clock
+// skew is tolerated.
+const FUTURE_SKEW_MS = 60 * 60 * 1000;
+export function sortTime(publishedAt, now = Date.now()) {
+  const time = Date.parse(publishedAt);
+  return Number.isFinite(time) && time <= now + FUTURE_SKEW_MS ? time : 0;
+}
+
 // Select a diverse set of high-confidence cloud/identity headlines.
-export function selectFrontPage(articles = [], { limit = FRONT_PAGE_LIMIT, minScore = FRONT_PAGE_MIN_SCORE, sourceCap = FRONT_PAGE_SOURCE_CAP } = {}) {
+export function selectFrontPage(articles = [], { limit = FRONT_PAGE_LIMIT, minScore = FRONT_PAGE_MIN_SCORE, sourceCap = FRONT_PAGE_SOURCE_CAP, now = Date.now() } = {}) {
   const eligible = articles.filter(article => FRONT_PAGE_TOPICS.has(article?.category) && (Number(article.topicScore) || 0) >= minScore);
   const ordered = [...eligible].sort((a, b) => {
-    const tb = Date.parse(b.publishedAt);
-    const ta = Date.parse(a.publishedAt);
-    const nb = Number.isFinite(tb) ? tb : 0;
-    const na = Number.isFinite(ta) ? ta : 0;
+    const nb = sortTime(b.publishedAt, now);
+    const na = sortTime(a.publishedAt, now);
     if (nb !== na) return nb - na;
     return (Number(b.topicScore) || 0) - (Number(a.topicScore) || 0);
   });

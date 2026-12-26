@@ -734,6 +734,10 @@ export function notFoundPage(seo = {}) {
   return layout('Post not found', 'This field note could not be found.', 'Blog', '<section class="empty-state"><p class="kicker">404 / OFF THE MAP</p><h1>This trail ends here.</h1><p>That post may have moved or is still being written.</p><a class="internal-button" href="/">Back to the blog</a></section>', { path: seo.path || '/blog', origin: seo.origin || '', robots: 'noindex', posts: seo.posts || [] });
 }
 
+export function pageNotFoundPage(seo = {}) {
+  return layout('Page not found', 'This page could not be found.', '', '<section class="empty-state"><p class="kicker">404 / OFF THE MAP</p><h1>This trail ends here.</h1><p>Nothing is published at that address.</p><a class="internal-button" href="/">Back to the blog</a></section>', { path: seo.path || '/', origin: seo.origin || '', robots: 'noindex', posts: seo.posts || [] });
+}
+
 // Cookieless analytics disclosure. The footer links here; the header nav does not.
 
 export function privacyPage(seo = {}) {

@@ -209,8 +209,8 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.equal(privacy.status, 200);
   assert.equal(privacy.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(privacy.headers.get('referrer-policy'), 'no-referrer');
-  assert.equal(privacy.headers.get('content-security-policy'), null);
-  assert.equal(privacy.headers.get('content-security-policy-report-only'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://trusted-sec.transforms.svdcdn.com https://unit42.paloaltonetworks.com https://www.bleepstatic.com https://www.csoonline.com https://www.malwarebytes.com https://www.microsoft.com https://www.paloaltonetworks.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  assert.equal(privacy.headers.get('content-security-policy-report-only'), null);
+  assert.equal(privacy.headers.get('content-security-policy'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
   const privacyHtml = await privacy.text();
   assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
   assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
@@ -228,6 +228,17 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(home, /rel="alternate" type="application\/rss\+xml" title="Notes from the Frontier" href="\/blog\/feed\.xml"/);
   for (const path of ['/blog/draft', '/blog/missing', '/blog/%2e%2e%2fserver', '/content/posts/published.md', '/blog.js', '/assets/../package.json']) {
     assert.equal((await fetch(base + path)).status, 404, path);
+  }
+  const missingPage = await fetch(base + '/contact');
+  assert.equal(missingPage.status, 404);
+  assert.equal(missingPage.headers.get('cache-control'), 'no-store');
+  const missingPageHtml = await missingPage.text();
+  assert.match(missingPageHtml, /This trail ends here/);
+  assert.match(missingPageHtml, /<meta name="robots" content="noindex">/);
+  for (const path of ['/assets/missing.js', '/api/missing']) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 404, path);
+    assert.equal(await response.text(), 'Not found', path);
   }
   assert.equal(await (await fetch(base + '/blog/published', {method:'HEAD'})).text(), ''); // HEAD must not return a body
   assert.equal((await fetch(base + '/tools', {method:'POST'})).status, 405);
