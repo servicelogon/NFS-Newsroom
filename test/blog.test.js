@@ -351,6 +351,9 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   const cssHref = home.match(/\/assets\/site\.css\?v=([a-f0-9]{12})/);
   assert.ok(cssHref);
   const versioned = await fetch(base + cssHref[0]);
+  const preload = home.match(/rel="preload" href="([^"]+)" as="font"/);
+  assert.match(preload[1], /\?v=[a-f0-9]{12}$/);
+  assert.ok((await versioned.clone().text()).includes(`url(${preload[1]})`), 'preload and stylesheet must name the same font URL');
   assert.equal(versioned.status, 200);
   assert.equal(versioned.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   const unversioned = await fetch(base + '/assets/site.css');

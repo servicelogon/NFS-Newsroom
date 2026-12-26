@@ -10,11 +10,13 @@ export const imageHash = body => createHash('sha256').update(body).digest('hex')
 // An image that is new or was replaced since the last run has no entry here.
 // The page then serves the original, so a post never breaks.
 const IMAGES = new Map();
+const isSize = value => Number.isInteger(value) && value > 0;
+const isEntry = entry => isSize(entry?.width) && isSize(entry.height) && Array.isArray(entry.sizes) && entry.sizes.every(isSize);
 try {
   const manifest = JSON.parse(readFileSync(join(ROOT, 'assets/blog/sized/manifest.json'), 'utf8'));
   for (const [name, entry] of Object.entries(manifest)) {
     try {
-      if (imageHash(readFileSync(join(ROOT, 'assets/blog', name))) === entry.hash) IMAGES.set(`/assets/blog/${name}`, entry);
+      if (isEntry(entry) && imageHash(readFileSync(join(ROOT, 'assets/blog', name))) === entry.hash) IMAGES.set(`/assets/blog/${name}`, entry);
     } catch { /* The original was removed. */ }
   }
 } catch { /* No sized copies yet. */ }
