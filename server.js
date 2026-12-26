@@ -10,7 +10,7 @@ import { createNewsService } from './news-service.js';
 import { newsQuery, newsPage, headlineSearch } from './news-api.js';
 import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
-import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, privacyPage, notFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, normalizeOrigin } from './blog.js';
+import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, normalizeOrigin } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const newsroomBody = await readFile(join(ROOT, 'index.html'), 'utf8');
@@ -23,12 +23,13 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    // Report-only. CSP path matching applies only when the request has not
-    // been redirected; tracker.js and /api answer directly, so the paths are
-    // enforced. img-src lists the publisher hosts the newsroom actually loads.
+    // CSP path matching applies only when the request has not been redirected;
+    // tracker.js and /api answer directly, so the paths are enforced. img-src
+    // allows any https host: publishers change image hosts without notice, and
+    // a post may use any https image.
     // style-src 'unsafe-inline' covers tag and topic color attributes. The
     // search index is type="application/json", not an executable script.
-    res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https://assets.infosecurity-magazine.com https://blogger.googleusercontent.com https://cms.therecord.media https://cyberscoop.com https://eu-images.contentstack.com https://image.theregister.com https://img.helpnetsecurity.com https://krebsonsecurity.com https://techcommunity.microsoft.com https://trusted-sec.transforms.svdcdn.com https://unit42.paloaltonetworks.com https://www.bleepstatic.com https://www.csoonline.com https://www.malwarebytes.com https://www.microsoft.com https://www.paloaltonetworks.com https://www.securityweek.com; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
     const send = (status, body, type, cacheControl, asset) => respond(req, res, status, body, type, cacheControl, asset);
     const html = (status, body) => send(status, body, 'text/html; charset=utf-8', status === 200 ? CACHE.html : CACHE.error);
     try {
@@ -85,7 +86,11 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         return await html(post ? 200 : 404, post ? postPage(post, { origin, posts }) : notFoundPage({ origin, path: slug ? `/blog/${slug}` : url.pathname, posts }));
       }
       const asset = STATIC.get(url.pathname);
-      if (!asset) return await send(404, 'Not found');
+      if (!asset) {
+        // Scripts and API clients get plain text; a mistyped page address gets the site shell.
+        if (/^\/(?:assets|api)(?:\/|$)/.test(url.pathname)) return await send(404, 'Not found');
+        return await html(404, pageNotFoundPage({ origin, path: url.pathname, posts: await loadPosts(postsDirectory) }));
+      }
       const version = asset.hash;
       const cacheControl = version && url.searchParams.get('v') === version ? CACHE.assetImmutable : CACHE.assetShort;
       return await send(200, asset.encoded.identity, asset.type, cacheControl, asset);

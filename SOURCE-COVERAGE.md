@@ -4,7 +4,7 @@ Verified 2026-09-08 using real Node fetch and rss-parser, unauthenticated public
 
 ## Dispositions of all 33 supplied entries
 
-**The original 33 entries comprise 20 enabled public feeds (5 Microsoft streams), 9 reference-only, 2 unavailable, and 2 authentication-required.** An additional community Message Center RSS preview plus four added global security feeds (Unit 42, Palo Alto Networks Blog, TrustedSec, and Malwarebytes) bring the current catalog to **25 public feeds, including 6 Microsoft streams**. This preview is not authenticated tenant Message Center data. Enabled includes explicitly labeled successor/public-blog alternatives below. The Microsoft category is intentionally limited to security-focused streams; general product roadmaps and release announcements remain documented as reference-only. The Hacker News means the cybersecurity publication, not Y Combinator Hacker News; the latter was probed to resolve ambiguity but is not enabled. No duplicate Azure Security Center feed is manufactured from the Defender feed.
+**The original 33 entries comprise 19 enabled public feeds (4 Microsoft streams), 1 removed, 9 reference-only, 2 unavailable, and 2 authentication-required.** An additional community Message Center RSS preview plus four added global security feeds (Unit 42, Palo Alto Networks Blog, TrustedSec, and Malwarebytes) bring the current catalog to **24 public feeds, including 5 Microsoft streams**. This preview is not authenticated tenant Message Center data. Enabled includes explicitly labeled successor/public-blog alternatives below. The Microsoft category is intentionally limited to security-focused streams; general product roadmaps and release announcements remain documented as reference-only. The Hacker News means the cybersecurity publication, not Y Combinator Hacker News; the latter was probed to resolve ambiguity but is not enabled. No duplicate Azure Security Center feed is manufactured from the Defender feed.
 
 | # | Requested source | Exact supplied homepage | Disposition | Working feed used by NFS Newsroom | Observed result / scope |
 |---|---|---|---|---|---|
@@ -25,7 +25,7 @@ Verified 2026-09-08 using real Node fetch and rss-parser, unauthenticated public
 | 15 | CISA | https://www.cisa.gov/ | **enabled** | https://www.cisa.gov/cybersecurity-advisories/all.xml | HTTP 200. Feed fetched successfully as RSS/Atom (HTTP 200). |
 | 16 | NIST NVD | https://nvd.nist.gov/ | **reference-only** | — | HTTP 200. Reference/data source, not news RSS. Legacy https://nvd.nist.gov/feeds/xml/cve/misc/nvd-rss.xml returned HTTP 404, 0 bytes. JSON/CVE datasets are not ingested as articles. |
 | 17 | MITRE ATT&CK | https://attack.mitre.org/ | **reference-only** | — | HTTP 200. Reference knowledge base; HTTP 200 HTML, no RSS/Atom discovery link found. Not converted into a feed. |
-| 18 | MSRC Security Update Guide | https://msrc.microsoft.com/update-guide | **enabled** | https://api.msrc.microsoft.com/update-guide/rss | HTTP 200. HTTP 200, 4,348 entries / 2,287,479 bytes in probe. Query $top=100 was ignored (same size/count); bounded default raised from 2 MB to 3 MB to admit this feed. |
+| 18 | MSRC Security Update Guide | https://msrc.microsoft.com/update-guide | **removed** | — | Removed 2026-12-26 at the owner's request: Microsoft vulnerability entries are not wanted in the newsroom. The feed at https://api.msrc.microsoft.com/update-guide/rss works, and held 6,137 entries that day. Earlier probe: HTTP 200, 4,348 entries / 2,287,479 bytes in probe. Query $top=100 was ignored (same size/count); bounded default raised from 2 MB to 3 MB to admit this feed. |
 | 19 | MSRC Blog | https://msrc.microsoft.com/blog | **unavailable** | — | HTTP 200 → https://www.microsoft.com/en-us/msrc/blog. Homepage redirects to https://www.microsoft.com/en-us/msrc/blog (HTTP 200 HTML); https://msrc.microsoft.com/blog/feed/ also redirects there, not XML. https://www.microsoft.com/en-us/msrc/blog/feed returned HTTP 404. Not enabled; Update Guide is separate. |
 | 20 | Microsoft Security Blog | https://www.microsoft.com/en-us/security/blog/ | **enabled** | https://www.microsoft.com/en-us/security/blog/feed/ | HTTP 200. Feed fetched successfully as RSS/Atom (HTTP 200). |
 | 21 | Office / Microsoft 365 Apps security updates | https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates | **reference-only** | — | HTTP 200. HTTP 200 HTML reference page; no RSS/Atom discovery found. |
@@ -42,28 +42,27 @@ Verified 2026-09-08 using real Node fetch and rss-parser, unauthenticated public
 | 32 | Microsoft Defender Blog | https://techcommunity.microsoft.com/blog/microsoftdefendercloudblog | **enabled** | https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=MicrosoftDefenderCloudBlog | HTTP 404. Supplied /blog/ homepage returned HTTP 404; canonical MicrosoftDefenderCloudBlog board RSS independently returned HTTP 200 with 20 entries. |
 | 33 | Microsoft Security Community | https://techcommunity.microsoft.com/category/microsoft-security-and-compliance | **enabled** | https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoft-security-blog | HTTP 200 → https://login.microsoftonline.com/ (OAuth sign-in). Supplied category URL led to Microsoft OAuth sign-in; stopped without authentication. Public https://techcommunity.microsoft.com/category/microsoft-security returned HTTP 200. Its Microsoft Security Community Blog public board feed returned HTTP 200, 20 entries. Legacy MicrosoftSecurityandCompliance RSS board returned Resource Not Found XML with 0 items. Enabled public community BLOG only, not all discussions/private content. |
 
-## Five enabled Microsoft security streams
+## Four enabled Microsoft security streams
 
-1. MSRC Security Update Guide — vulnerability and patch release entries (not MSRC editorial blog).
-2. Microsoft Security Blog — security research and product/security announcements.
-3. Microsoft Entra Blog — identity announcements from its current public Tech Community board.
-4. Defender for Cloud Blog — current public MicrosoftDefenderCloudBlog board, not the unavailable legacy Azure Security Center board.
-5. Microsoft Security Community — public Microsoft Security Community **Blog** board, not the old sign-in-gated category or all community discussions.
+1. Microsoft Security Blog — security research and product/security announcements.
+2. Microsoft Entra Blog — identity announcements from its current public Tech Community board.
+3. Defender for Cloud Blog — current public MicrosoftDefenderCloudBlog board, not the unavailable legacy Azure Security Center board.
+4. Microsoft Security Community — public Microsoft Security Community **Blog** board, not the old sign-in-gated category or all community discussions.
 
-All five remain marked as Microsoft-source feeds. Article categorization may still surface stronger cloud, identity, or vulnerability signals ahead of the Microsoft bucket; none require or imply a tenant connection.
+All four remain marked as Microsoft-source feeds. Article categorization may still surface stronger cloud, identity, or vulnerability signals ahead of the Microsoft bucket; none require or imply a tenant connection.
 
 ## Runtime bounds and API compatibility
 
 - `GET /api/news` keeps normalized article/source fields and adds bounded pagination, full-catalog counts, front-page stories, and per-source freshness; `/api/search` provides compact full-catalog headline search. See README.md for the query contract. Reference-only, unavailable and tenant-only entries are not fake feed status rows.
 - Maximum eight simultaneous upstream requests, eight-second per-feed timeout, shared 24-second refresh deadline (active requests aborted, remaining queued sources get errors/stale data). This leaves headroom for the frontend's 30-second timeout. Parsing/cache I/O adds small overhead; the deadline is for upstream work, not a hard real-time CPU guarantee.
-- Decoded streaming body limit and Content-Length guard: 3,000,000 bytes per feed. Raised from 2 MB specifically because real MSRC RSS is 2.29 MB; no unlimited body parsing. Redirects remain prohibited, URLs are static server-side catalog entries, and API query URLs remain rejected.
+- Decoded streaming body limit and Content-Length guard: 3,000,000 bytes per feed. CISA Advisories is allowed 10,000,000 bytes (`maxBytes` in `sources.js`): on 2026-12-26 it sent 3.01 MB; no unlimited body parsing. Redirects remain prohibited, URLs are static server-side catalog entries, and API query URLs remain rejected.
 - Five-minute TTL, request coalescing, atomic private-mode disk cache and stale fallback remain. Cache v1 batches now match by source **name**, not array index: additions trigger refresh without discarding old source articles; removed sources vanish and reordered catalogs retain matching data.
 - Enabled Microsoft feeds use `category: microsoft` as their source bucket unless a stronger cloud, identity, or vulnerability signal is detected. The enabled Microsoft catalog is limited to security, identity, defense, and security-community sources.
 - Message Center and tenant Service Health remain explicitly disconnected. Public Cloud status is distinct and cannot substitute for tenant service incidents.
 
 ## Live backend verification
 
-The enabled catalog contains **25 feeds**, including **6 Microsoft streams** (the five original streams plus the community Message Center preview at `https://msmessagecenter.com/feed.xml`). Live article totals vary by publisher and refresh time; run `npm run test:live` for current results.
+The enabled catalog contains **24 feeds**, including **5 Microsoft streams** (four of the original streams plus the community Message Center preview at `https://msmessagecenter.com/feed.xml`). Live article totals vary by publisher and refresh time; run `npm run test:live` for current results.
 
 `node --test test/news.test.js`: covers cache migration, 40-source concurrency/deadline, cloud/identity categorization, Microsoft source bucket behavior, MSRC-sized bounded bodies, malformed XML, HTTP failures, redirects, coalescing, seven-day stale retention, normalization and API static-path restrictions.
 

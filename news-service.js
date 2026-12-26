@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { FEEDS } from './sources.js';
-import { classify, selectFrontPage } from './topic-classifier.js';
+import { classify, selectFrontPage, sortTime } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
 import { MESSAGE_CENTER_IMAGE } from './assets/news-topics.js';
 import { externalNewsArticle } from './news-policy.js';
@@ -393,7 +393,7 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
     const load = async feed => {
       try {
         controller.signal.throwIfAborted();
-        const parsed = await fetchFeed(feed.url, fetchImpl, timeoutMs, maxBytes, controller.signal);
+        const parsed = await fetchFeed(feed.url, fetchImpl, timeoutMs, feed.maxBytes || maxBytes, controller.signal);
         successes++;
         return { feedUrl: feed.url, articles: parsed.items.map(item => article(item, feed.name, feed.category)).filter(Boolean), source: { name: feed.name, status: 'ok', checkedAt: new Date(now()).toISOString(), lastSuccessAt: new Date(now()).toISOString() } };
       } catch (err) {
@@ -480,6 +480,7 @@ function publishedArticle(article, stale) {
 
 // Flatten batches, drop duplicate URLs, newest first. Used by both TTL hits and fresh refreshes.
 function output(cache, minRefreshMs, archive) {
+  const newestFirst = (a, b) => sortTime(b.publishedAt, cache.checkedAt) - sortTime(a.publishedAt, cache.checkedAt);
   const unique = new Map();
   const sources = [];
   for (const batch of cache.batches) {
@@ -492,16 +493,16 @@ function output(cache, minRefreshMs, archive) {
     }
     sources.push({ ...batch.source, articleCount });
   }
-  const liveArticles = [...unique.values()].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  const liveArticles = [...unique.values()].sort(newestFirst);
   const liveUrls = new Set(unique.keys());
   for (const cached of archive?.archivedOnly(liveUrls) || []) {
     const article = externalNewsArticle(cached);
     if (!article || unique.has(article.url)) continue;
     unique.set(article.url, publishedArticle(article, false));
   }
-  const articles = [...unique.values()].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  const articles = [...unique.values()].sort(newestFirst);
   return {
     articles, liveArticles, sources, updatedAt: cache.updatedAt, checkedAt: new Date(cache.checkedAt).toISOString(),
-    refreshAvailableAt: new Date(cache.checkedAt + minRefreshMs).toISOString(), frontPageIds: selectFrontPage(liveArticles),
+    refreshAvailableAt: new Date(cache.checkedAt + minRefreshMs).toISOString(), frontPageIds: selectFrontPage(liveArticles, { now: cache.checkedAt }),
   };
 }
