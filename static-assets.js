@@ -31,6 +31,11 @@ for (const file of await readdir(join(ROOT, 'assets/blog'), { withFileTypes: tru
     files.set(`/assets/blog/${file.name}`, [`assets/blog/${file.name}`, file.name.endsWith('.webp') ? 'image/webp' : 'image/jpeg']);
   }
 }
+for (const file of await readdir(join(ROOT, 'assets/blog/sized'), { withFileTypes: true }).catch(() => [])) {
+  if (file.isFile() && /^[a-z0-9]+(?:-[a-z0-9]+)*\.webp$/.test(file.name)) {
+    files.set(`/assets/blog/sized/${file.name}`, [`assets/blog/sized/${file.name}`, 'image/webp']);
+  }
+}
 export const STATIC = new Map();
 const loading = new Set();
 async function prepare(path) {

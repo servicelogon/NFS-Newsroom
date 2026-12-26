@@ -21,6 +21,7 @@ const PULSE_NOTE = 'Select a category or sector to filter. Category numbers show
 const touchFocusChips = new WeakSet();
 
 function pulseActionLabel(topic, pressed) {
+  if (!state.totalArticles) return `Filter briefing to ${topic.name}`;
   return pressed
     ? `${topic.name} filter on, ${topic.count} articles in the last 24 hours. Activate to clear.`
     : `Filter briefing to ${topic.name}, ${topic.count} articles in the last 24 hours`;
@@ -51,7 +52,7 @@ function paintPulseChip(button, topic) {
   const pressed = state.topic === topic.id;
   button.setAttribute('aria-pressed', String(pressed));
   button.setAttribute('aria-label', pulseActionLabel(topic, pressed));
-  button.querySelector('.coverage-pulse-chip-count').textContent = String(topic.count);
+  button.querySelector('.coverage-pulse-chip-count').textContent = state.totalArticles ? String(topic.count) : '';
 }
 
 function previewPulseTopic(topic, color) {
@@ -109,6 +110,7 @@ function createPulseChip(topic) {
 }
 
 function sectorActionLabel(sector, count, pressed) {
+  if (!state.totalArticles) return sector.id === 'all' ? 'All sectors' : `Filter briefing to ${sector.name} sector`;
   if (sector.id === 'all') return `All sectors, ${count} ${count === 1 ? 'article' : 'articles'}`;
   return pressed
     ? `${sector.name} sector filter on, ${count} ${count === 1 ? 'article' : 'articles'}. Activate to clear.`
@@ -120,7 +122,7 @@ function paintSectorChip(button, sector) {
   const pressed = state.sector === sector.id;
   button.setAttribute('aria-pressed', String(pressed));
   button.setAttribute('aria-label', sectorActionLabel(sector, count, pressed));
-  button.querySelector('.filter-pill-count').textContent = String(count);
+  button.querySelector('.filter-pill-count').textContent = state.totalArticles ? String(count) : '';
 }
 
 function createSectorChip(sector) {
@@ -156,8 +158,8 @@ function renderSectors(mode) {
   const row = $('#sector-filter-row');
   const strip = $('#sector-filter-strip');
   if (!row || !strip) return;
-  row.hidden = mode !== 'ready';
-  if (mode !== 'ready') {
+  row.hidden = mode === 'hidden';
+  if (mode === 'hidden') {
     strip.replaceChildren();
     return;
   }
@@ -180,7 +182,7 @@ function renderMobileFilterBar(mode) {
   const bar = $('#mobile-filter-bar');
   const toggle = $('#mobile-filter-toggle');
   if (!root || !bar || !toggle) return;
-  bar.hidden = mode !== 'ready';
+  bar.hidden = mode === 'hidden';
   root.dataset.mobileFiltersOpen = String(mobileFiltersOpen);
   toggle.setAttribute('aria-expanded', String(mobileFiltersOpen));
   toggle.textContent = describeMobileFilterSummary();
@@ -194,7 +196,6 @@ function renderPulse() {
   root.setAttribute('aria-busy', String(mode === 'placeholder'));
   const strip = $('#coverage-pulse-strip');
   const lead = $('#coverage-pulse-lead');
-  lead.hidden = mode !== 'ready';
   renderMobileFilterBar(mode);
   if (mode !== 'hidden') $('.coverage-pulse-note').textContent = PULSE_NOTE;
   if (mode === 'hidden') {
@@ -202,16 +203,9 @@ function renderPulse() {
     renderSectors(mode);
     return;
   }
-  if (mode === 'placeholder') {
-    const placeholder = document.createElement('div');
-    placeholder.className = 'coverage-pulse-placeholder';
-    placeholder.setAttribute('aria-hidden', 'true');
-    strip.replaceChildren(placeholder);
-    renderSectors(mode);
-    return;
-  }
   const { sentence, topics } = describeCoveragePulse(state.pulseCounts);
-  lead.textContent = sentence;
+  // The filters keep their place while loading; only the numbers are missing.
+  lead.textContent = mode === 'ready' ? sentence : '\u00a0';
   const allButton = strip.querySelector(':scope > #pulse-all-coverage');
   const chips = [...strip.querySelectorAll(':scope > .coverage-pulse-chip')];
   const reusable = Boolean(allButton) && chips.length === topics.length && chips.every((chip, index) => chip.dataset.topic === topics[index].id);

@@ -454,9 +454,9 @@ test('callouts survive nested empty bodies, escaped titles, and prototype type n
 
 test('inline figures wait and the hero image stays eager', () => {
   const post = parsePost(source('Images', '2026-09-14', 'image: /assets/blog/entra-default-settings-header.jpg\nimageAlt: Header\n', '![Diagram](/assets/blog/entra-block-legacy-authentication.jpg)\n'), 'images');
-  assert.match(post.html, /<img src="\/assets\/blog\/entra-block-legacy-authentication\.jpg" alt="Diagram" loading="lazy" decoding="async">/);
+  assert.match(post.html, /<img src="\/assets\/blog\/entra-block-legacy-authentication\.jpg" alt="Diagram" loading="lazy" decoding="async" width="1100" height="774" srcset="\/assets\/blog\/sized\/entra-block-legacy-authentication-320\.webp 320w, /);
   const html = postPage(post, { posts: [post] });
-  assert.match(html, /class="post-hero"><img src="\/assets\/blog\/entra-default-settings-header\.jpg" alt="Header" loading="eager" decoding="async">/);
+  assert.match(html, /class="post-hero"><img src="\/assets\/blog\/entra-default-settings-header\.jpg" alt="Header" loading="eager" fetchpriority="high" decoding="async" width="2048" height="1365" srcset="/);
   assert.match(html, /<time datetime="2026-09-14">September 14, 2026<\/time>/);
 });
 
@@ -530,4 +530,18 @@ test('copyableCode frontmatter defaults to false and opts in on postPage; blogPa
   const home = blogPage([optedIn]);
   assert.match(home, /class="page-intro blog-intro"[\s\S]*<a class="rss-link" href="\/blog\/feed\.xml">RSS<\/a>/);
   assert.doesNotMatch(home, /class="footer-nav"[\s\S]*\/blog\/feed\.xml/);
+});
+
+test('blog lists send sized copies, and an image without copies falls back to the original', () => {
+  const post = (slug, date, image) => parsePost(`---\ntitle: ${slug}\ndescription: d\ndate: ${date}\nimage: ${image}\n---\nBody`, slug);
+  const html = blogPage([
+    post('lead', '2026-12-02', '/assets/blog/entra-default-settings.jpg'),
+    post('row', '2026-12-01', '/assets/blog/byod-hero.jpg'),
+    post('new', '2026-11-30', '/assets/blog/not-sized-yet.jpg'),
+  ]);
+  const [lead, row, added] = [...html.matchAll(/class="note-media"[^>]*>(<img[^>]*>)/g)].map(match => match[1]);
+  assert.match(lead, /fetchpriority="high"/);
+  assert.doesNotMatch(lead, /loading="lazy"/);
+  assert.match(row, /loading="lazy".*width="1024" height="682" srcset="[^"]*byod-hero-320\.webp 320w.*sizes="[^"]*148px"/);
+  assert.equal(added, '<img src="/assets/blog/not-sized-yet.jpg" alt="" loading="lazy" decoding="async">');
 });

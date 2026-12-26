@@ -1,0 +1,269 @@
+{
+  "building-a-secure-agent-for-ad-header.webp": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "434053adb295d674",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "byod-hero.jpg": {
+    "width": 1024,
+    "height": 682,
+    "hash": "fccfec47bfd67a9f",
+    "sizes": [
+      320,
+      640,
+      960
+    ]
+  },
+  "byod-site.webp": {
+    "width": 1212,
+    "height": 613,
+    "hash": "85a030bd585fa2a4",
+    "sizes": [
+      320,
+      640,
+      960
+    ]
+  },
+  "ca-gap-evaluator-heatmap.webp": {
+    "width": 1024,
+    "height": 469,
+    "hash": "6e32351be63c2ef1",
+    "sizes": [
+      320,
+      640,
+      960
+    ]
+  },
+  "conditional-access-gap-evaluator.jpg": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "a41be7d5dba44acf",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "conditional-access-policies.jpg": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "b2d6b7b757e3d828",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "entra-block-legacy-authentication.jpg": {
+    "width": 1100,
+    "height": 774,
+    "hash": "9ba9a74b79b7f78b",
+    "sizes": [
+      320,
+      640,
+      960
+    ]
+  },
+  "entra-conditional-access-baselines-header.webp": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "189048211662db74",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "entra-conditional-access-policy-list.webp": {
+    "width": 1400,
+    "height": 822,
+    "hash": "6ff515e7f13b9abd",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "entra-default-settings-header.jpg": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "4562266915abab68",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "entra-default-settings.jpg": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "bd7459a40b00a306",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "entra-user-consent-settings.jpg": {
+    "width": 1100,
+    "height": 360,
+    "hash": "a33b0a0563304ab1",
+    "sizes": [
+      320,
+      640,
+      960
+    ]
+  },
+  "entra-user-default-permissions.jpg": {
+    "width": 1100,
+    "height": 544,
+    "hash": "5b9d0d5b267b1ec4",
+    "sizes": [
+      320,
+      640,
+      960
+    ]
+  },
+  "evilginx-captured-session.webp": {
+    "width": 1400,
+    "height": 158,
+    "hash": "0964be0b2540bbb6",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-configure-phishlet.webp": {
+    "width": 1400,
+    "height": 150,
+    "hash": "b01950d433b5746b",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-create-lure.webp": {
+    "width": 1400,
+    "height": 569,
+    "hash": "752de267c6cba307",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-enable-phishlet.webp": {
+    "width": 1400,
+    "height": 223,
+    "hash": "8e7b4f2d48345f9d",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-get-lure-url.webp": {
+    "width": 1400,
+    "height": 273,
+    "hash": "dd534a36351e8643",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-list-lures.webp": {
+    "width": 1400,
+    "height": 522,
+    "hash": "e1ba6b9e2ee434cf",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-login-page.webp": {
+    "width": 1400,
+    "height": 177,
+    "hash": "ca1c29a7a4127776",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-quick-start.jpg": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "b7876f1261cdc715",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-quickstart-header.webp": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "1f7224caff370936",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "evilginx-session-token.webp": {
+    "width": 938,
+    "height": 770,
+    "hash": "85adb6e4a06146d7",
+    "sizes": [
+      320,
+      640
+    ]
+  },
+  "evilginx-start-console.webp": {
+    "width": 1400,
+    "height": 592,
+    "hash": "8fd55eeeda0757e6",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  },
+  "introducing-ca-gap-evaluator-header.webp": {
+    "width": 2048,
+    "height": 1365,
+    "hash": "a76ced9c04d45f3c",
+    "sizes": [
+      320,
+      640,
+      960,
+      1400
+    ]
+  }
+}

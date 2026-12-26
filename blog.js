@@ -19,6 +19,7 @@ import MarkdownIt from 'markdown-it';
 // Registering the bundled grammar also adds the ps, ps1, and pwsh aliases.
 hljs.registerLanguage('powershell', powershell);
 import { formatCalendarDate } from './assets/dates.js';
+import { imageAttributes } from './blog-images.js';
 import { categoryColor } from './assets/news-topics.js';
 export { searchHaystack, itemMatchesQuery } from './assets/search.js';
 
@@ -426,11 +427,18 @@ markdown.renderer.rules.heading_close = (tokens, index) => {
   return `<a class="heading-anchor" href="#${escapeHtml(id)}" aria-label="Link to ${escapeHtml(title)}"><span aria-hidden="true">#</span></a></${close.tag}>\n`;
 };
 
+// Rendered widths at each breakpoint, so the browser can pick the smallest copy that fits.
+const POST_SIZES = '(max-width: 700px) calc(100vw - 40px), 672px';
+const LEAD_SIZES = '(max-width: 700px) calc(100vw - 40px), (max-width: 1440px) 58vw, 790px';
+const THUMB_SIZES = '(max-width: 700px) 112px, 148px';
+const attributeHtml = pairs => pairs.map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join('');
+
 const renderImage = markdown.renderer.rules.image;
 markdown.renderer.rules.image = (tokens, index, options, env, self) => {
   const token = tokens[index];
   token.attrSet('loading', 'lazy');
   token.attrSet('decoding', 'async');
+  for (const [name, value] of imageAttributes(token.attrGet('src'), POST_SIZES)) token.attrSet(name, value);
   return renderImage(tokens, index, options, env, self);
 };
 
@@ -643,7 +651,7 @@ export function layout(title, description, active, body, seo = {}) {
   const feed = active === 'Blog'
     ? `<link rel="alternate" type="application/rss+xml" title="Notes from the Frontier" href="${escapeHtml(absoluteUrl(seo.origin || '', '/blog/feed.xml'))}">`
     : '';
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="${escapeHtml(description)}"><title>${escapeHtml(documentTitle)}</title>${head}${feed}<link rel="stylesheet" href="/assets/site.css"><script type="module" src="/assets/site.js"></script>${(seo.styles || []).map(path => `<link rel="stylesheet" href="${path}">`).join('')}${(seo.scripts || []).map(path => `<script type="module" src="${path}"></script>`).join('')}${searchIndexScript(seo.posts || [])}${ACKEE_TRACKER}</head><body class="publication ${seo.bodyClass || ''}"><a class="skip" href="#main">Skip to content</a><div class="shell"><header class="topbar"><a class="brand" href="/" aria-label="New Frontier Security home"><img class="brand-logo" src="/assets/new-frontier-security-logo.png" width="837" height="349" alt="New Frontier Security"></a>${navigation(active)}</header><main id="main" tabindex="-1">${body}</main></div>${siteFooter(active)}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="${escapeHtml(description)}"><title>${escapeHtml(documentTitle)}</title>${head}${feed}<link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/site.css"><script type="module" src="/assets/site.js"></script>${(seo.styles || []).map(path => `<link rel="stylesheet" href="${path}">`).join('')}${(seo.scripts || []).map(path => `<script type="module" src="${path}"></script>`).join('')}${searchIndexScript(seo.posts || [])}${ACKEE_TRACKER}</head><body class="publication ${seo.bodyClass || ''}"><a class="skip" href="#main">Skip to content</a><div class="shell"><header class="topbar"><a class="brand" href="/" aria-label="New Frontier Security home"><img class="brand-logo" src="/assets/new-frontier-security-logo.png" width="837" height="349" alt="New Frontier Security"></a>${navigation(active)}</header><main id="main" tabindex="-1">${body}</main></div>${siteFooter(active)}</body></html>`;
 }
 
 // Same UTC calendar day as the newsroom. Noon UTC keeps a YYYY-MM-DD value
@@ -669,14 +677,14 @@ function tagChips(post) {
   return items.length ? `<ul class="post-tags">${items.join('')}</ul>` : '';
 }
 
-const noteMedia = post => post.image
-  ? `<a class="note-media" href="/blog/${post.slug}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(post.image)}" alt=""></a>`
+const noteMedia = (post, lead) => post.image
+  ? `<a class="note-media" href="/blog/${post.slug}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(post.image)}" alt=""${lead ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"${attributeHtml(imageAttributes(post.image, lead ? LEAD_SIZES : THUMB_SIZES))}></a>`
   : '';
 
 // Newest note is a featured image and deck. The rest are dated rows with a thumbnail.
 const noteRow = (post, { latest = false } = {}) => {
   const color = post.tags?.[0] ? categoryColor(post.tags[0]) : '';
-  return `<article class="note-row post-tile${latest ? ' is-lead' : ''}"${color ? ` style="--topic-color:${color}"` : ''}>${noteMedia(post)}<div class="note-copy"><time datetime="${post.date}">${dateLabel(post.date)}</time><h2${latest ? ' id="featured-title"' : ''}><a href="/blog/${post.slug}">${escapeHtml(post.title)}</a></h2>${latest ? `<p class="note-deck">${escapeHtml(post.description)}</p>` : ''}${tagChips(post)}</div></article>`;
+  return `<article class="note-row post-tile${latest ? ' is-lead' : ''}"${color ? ` style="--topic-color:${color}"` : ''}>${noteMedia(post, latest)}<div class="note-copy"><time datetime="${post.date}">${dateLabel(post.date)}</time><h2${latest ? ' id="featured-title"' : ''}><a href="/blog/${post.slug}">${escapeHtml(post.title)}</a></h2>${latest ? `<p class="note-deck">${escapeHtml(post.description)}</p>` : ''}${tagChips(post)}</div></article>`;
 };
 
 // ---------------------------------------------------------------------------
@@ -694,7 +702,7 @@ export function blogPage(posts, seo = {}) {
 // article and published is the post date so shares show as an article.
 
 export function postPage(post, seo = {}) {
-  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" decoding="async"></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose"${post.copyableCode ? ' data-copyable-code="true"' : ''}>${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
+  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" fetchpriority="high" decoding="async"${attributeHtml(imageAttributes(post.image, POST_SIZES))}></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose"${post.copyableCode ? ' data-copyable-code="true"' : ''}>${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
 }
 
 function relatedPosts(post, posts) {

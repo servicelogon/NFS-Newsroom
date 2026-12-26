@@ -50,7 +50,7 @@ The filename becomes the URL: `/blog/my-first-field-note`. The home page lists p
 
 `title`, `description`, and a valid `date` (`YYYY-MM-DD`) are required. `author` defaults to Nathan Hess; `tags`, `image`, `imageAlt`, `draft`, and `sample` are optional. Tags show up as chips on the blog home and the post page, and each tag has a page at `/blog/tag/<slug>` (`Conditional Access` becomes `conditional-access`). Set `image` to an HTTPS URL or a lowercase, hyphenated `.jpg`, `.jpeg`, or `.webp` file in `assets/blog` to show a preview image on the blog home, a header image on the post page, and that same image in the post’s social preview. Set `draft: true` to hide a post from the list, its direct URL, tag pages, and the sitemap. Add `sample: true` to display a sample-post notice. Invalid posts are skipped with a server log explaining the problem. Uppercase filenames, nested directories, and files other than `.md` are ignored. Dates control sorting, not scheduled publication; use `draft: true` for unpublished work.
 
-Blog images are registered at startup; restart the server after adding a new image. Run `npm run check:content` to catch missing assets and invalid metadata before publishing. Long posts include anchored contents, and related field notes appear when tags overlap.
+Blog images are registered at startup; restart the server after adding a new image. Then run `npm run images` and commit `assets/blog/sized`: it writes smaller WebP copies so phones and thumbnails do not download the full file. If you skip it, the page serves the original. Run `npm run check:content` to catch missing assets and invalid metadata before publishing. Long posts include anchored contents, and related field notes appear when tags overlap.
 
 Raw HTML is displayed as text, and unsafe Markdown link protocols are rejected. For images, use an HTTPS image URL or an explicitly mapped local asset; arbitrary files in the repository are never served.
 
@@ -167,6 +167,7 @@ Do not expose tenant messages through the public RSS API or cache.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
 - `news-archive.json` in the same directory keeps a 4-week rolling archive keyed by canonical URL, with `firstSeenAt`, `lastSeenAt`, and persisted `imageUrl`. Stories still present in the current live batches are never pruned. Archived-only items reuse stored images and do not trigger new Open Graph lookups.
+- Page requests do not wait for publishers. When the five-minute cache has expired, they get the saved stories and one refresh runs behind them. If the saved stories are over an hour old, the request waits up to three seconds for the refresh first. A cold start still waits.
 - Failed refreshes keep source-specific articles for seven days from the last successful collection; the next refresh drops expired live data. Archived stories remain available to paging and search until `lastSeenAt` is older than 28 days. Cached stories and unavailable publishers are visibly labeled.
 - Front-page selection, coverage pulse, and last-24-hour counts stay focused on the current live catalog.
 - Cache and archive writes are atomic (`0600`); absent or invalid JSON causes a cold start or an empty archive.
@@ -193,6 +194,8 @@ This project is intended for a single local process or private preview, not a ha
 | `http-response.js` / `static-assets.js` | Async response caching, asset registration, dependency versions and precompression |
 | `blog.js` | Markdown parsing/cache, shared shell, field-note and toolbox pages |
 | `index.html` | Newsroom body fragment inside the shared shell |
+| `newsroom-shell.js` | Loading state for the newsroom, sent with the page so nothing jumps |
+| `blog-images.js` / `scripts/build-images.js` | Blog image dimensions and smaller copies |
 | `assets/newsroom.js` / `assets/article-card.js` | Request/state handling and shared article rendering |
 | `assets/news-topics.js` / `assets/search.js` / `assets/coverage-pulse.js` | Shared server/browser contracts |
 | `assets/site.js` | Search, navigation, and the footer animation |

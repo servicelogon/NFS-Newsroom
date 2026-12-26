@@ -12,7 +12,8 @@
     "test:live": "node scripts/check-feeds.js",
     "check:categories": "node scripts/check-categories.js",
     "test:ui": "node tests/ui.cjs && node tests/pages.cjs",
-    "check:content": "node scripts/check-content.js"
+    "check:content": "node scripts/check-content.js",
+    "images": "node scripts/build-images.js"
   },
   "dependencies": {
     "highlight.js": "^11.12.0",
@@ -20,6 +21,7 @@
     "rss-parser": "^3.13.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0"
+    "@playwright/test": "^1.63.0",
+    "sharp": "^0.35.6"
   }
 }
