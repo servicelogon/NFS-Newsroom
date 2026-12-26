@@ -118,8 +118,9 @@ Every organization should have **two break-glass (emergency access) accounts** t
 
 - Cloud-only (not synced from on-premises AD)
 - Assigned **permanent Global Administrator** role (not PIM-eligible — they need to work when PIM is unavailable)
-- **Excluded from all Conditional Access policies and MFA requirements**
-- Stored with credentials in a physically secure, offline location (preferably set to use a FIDO2 security key)
+- **Excluded from Conditional Access policies that block or restrict sign-in**
+- Protected with a passkey (FIDO2) security key, or certificate-based authentication if you already run a PKI. Microsoft [requires MFA](https://learn.microsoft.com/en-us/entra/identity/authentication/concept-mandatory-multifactor-authentication) when these accounts sign in to its admin portals, and a Conditional Access exclusion doesn't change that
+- Stored with their keys in a physically secure, offline location
 - Monitored with an alert that fires immediately on any sign-in on account modification
 
 That last point is critical. Break-glass accounts should never be used for day-to-day work. If there's a sign-in, something is either very wrong or someone is doing something they shouldn't be.
@@ -173,7 +174,7 @@ It's not a replacement for the settings above, but it's not a bad starting point
 | App Registrations | Users can register | Restrict to admins |
 | User Consent | Allowed for verified apps | Require admin consent or workflow |
 | Admin Role Assignments | Standing (permanent) | Use PIM for just-in-time |
-| Break-Glass Accounts | Usually missing | Create two, exclude from CA and MFA |
+| Break-Glass Accounts | Usually missing | Create two, exclude from CA, protect with FIDO2 keys |
 | Tenant Creation | Users allowed | Restrict to admins |
 | Security Group Creation | Users allowed | Restrict to admins |
 | Device Code Flow | Allowed | Block via CA policy |
