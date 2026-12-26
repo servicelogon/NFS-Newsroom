@@ -56,6 +56,15 @@ async function prepare(path) {
       source = source.replace(match[0], match[0].replace(match[1], `${dependency}?v=${asset.hash}`));
     }
     body = Buffer.from(source);
+  } else if (type.startsWith('text/css')) {
+    // Match the versioned font preload in the page head, or the browser
+    // downloads the same font twice.
+    let source = body.toString('utf8');
+    for (const [match, dependency] of source.matchAll(/url\((\/assets\/[^)'"?#]+)\)/g)) {
+      if (!files.has(dependency)) throw new Error(`Unmapped stylesheet asset: ${dependency}`);
+      source = source.replace(match, `url(${dependency}?v=${(await prepare(dependency)).hash})`);
+    }
+    body = Buffer.from(source);
   }
   const asset = await prepareBody(body, type);
   STATIC.set(path, asset);
