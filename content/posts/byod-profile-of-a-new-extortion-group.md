@@ -3,15 +3,12 @@ title: "BYOD: Profile of a New Extortion Group"
 description: What the trackers, vendors, and news outlets have established so far about BYOD, where they disagree, and what defenders can do.
 showDeck: false
 date: 2026-12-03
-author: Nathan Hess
+author: Nate Hess
 image: /assets/blog/byod-hero.jpg
 imageAlt: Hooded figure at a laptop behind the BYOD: Profile of the New Extortion Group wordmark
 tags:
   - Ransomware
   - Threat Intelligence
-  - Healthcare
-  - Blue Team
-  - Security
 draft: false
 ---
 

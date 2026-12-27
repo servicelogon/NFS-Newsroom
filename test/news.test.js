@@ -411,7 +411,7 @@ test('page requests get saved stories at once while expired feeds refresh behind
   const feed = () => new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>${title}</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`);
   const service = await setup(t, {
     feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }], now: () => time, ttlMs: 1000, minRefreshMs: 0,
-    backgroundMaxAgeMs: 10_000, backgroundWaitMs: 30,
+    backgroundMaxAgeMs: 10_000, backgroundWaitMs: 1000,
     fetchImpl: async () => { calls++; if (release) await release.promise; return feed(); },
   });
   const read = async () => (await service.getNews({ background: true })).articles[0].title;

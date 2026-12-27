@@ -6,11 +6,9 @@ author: Nate Hess
 image: /assets/blog/conditional-access-gap-evaluator.jpg
 imageAlt: Cyan building beside the Entra ID Conditional Access Gap Evaluator title
 tags:
-  - Entra
-  - Identity
+  - Microsoft Entra
   - Conditional Access
-  - Security
-  - Microsoft
+  - Identity
 draft: false
 ---
 

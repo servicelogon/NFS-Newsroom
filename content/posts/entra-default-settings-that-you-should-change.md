@@ -2,15 +2,14 @@
 title: Entra Default Settings That You Should Change
 description: A practical checklist for tightening Microsoft Entra defaults, from Conditional Access and user consent to PIM and break-glass accounts.
 date: 2026-09-14
-author: Nathan Hess
+author: Nate Hess
 image: /assets/blog/entra-default-settings.jpg
 imageAlt: Entra Default Settings You Should Change on a blue field
 tags:
   - Microsoft Entra
+  - Conditional Access
   - Identity
   - Hardening
-  - Conditional Access
-  - MFA
 draft: false
 ---
 Out of the box, Entra (like most products) are not immediately secure by design. That's not a criticism of Microsoft, it's just the reality of defaults. Defaults are designed to work for everyone, to get everyone up and running as smoothly as possible. Security, unfortunately, doesn't work that way.

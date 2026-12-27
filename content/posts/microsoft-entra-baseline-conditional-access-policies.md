@@ -6,11 +6,10 @@ author: Nate Hess
 image: /assets/blog/conditional-access-policies.jpg
 imageAlt: Mint clipboard beside Conditional Access Policies To Get Started
 tags:
-  - Entra
+  - Microsoft Entra
   - Conditional Access
-  - Identity Security
-  - Hybrid Identity
-  - Azure
+  - Identity
+  - Hardening
 draft: false
 ---
 

@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { loadPosts, parsePost, postPage, blogPage, SITE_ORIGIN, searchIndex, searchIndexScript, SITE_TOOLS, escapeHtml } from '../blog.js';
+import { loadPosts, parsePost, postPage, blogPage, SITE_ORIGIN, searchIndex, searchIndexScript, SITE_TOOLS, escapeHtml, collectTags, RETIRED_TAGS } from '../blog.js';
 import { createAppServer } from '../server.js';
 const source = (title, date = '2026-09-14', extra = '', body = '## Heading\n\n**Strong** and [safe](https://example.com).') => `---\ntitle: ${title}\ndescription: A test field note\ndate: ${date}\n${extra}---\n${body}`;
 async function directory(t) { // temp posts folder, deleted after the test
@@ -171,8 +171,8 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(tools, /id="copilot-security-trail"/);
   assert.match(tools, /id="cap-evaluator"/);
   assert.match(tools, /Tools for working in the Identity and Cloud security space\./);
-  assert.match(tools, /content="Explore CAP Evaluator, Copilot Security Trail, Passkey AAGUID Lookup, and Entra Token Lab\. Tools by Nathan Hess\."/);
-  assert.doesNotMatch(tools, /Entra Token Lab, tools by Nathan Hess/);
+  assert.match(tools, /content="Explore CAP Evaluator, Copilot Security Trail, Passkey AAGUID Lookup, and Entra Token Lab\. Tools by Nate Hess\."/);
+  assert.doesNotMatch(tools, /Entra Token Lab, tools by Nate Hess/);
   for (const tool of SITE_TOOLS) {
     const id = tool.href.split('#')[1];
     const card = tools.slice(tools.indexOf(`id="${id}"`));
@@ -196,8 +196,8 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(tools, /aria-label="Watch the flow \(opens in a new tab\)"/);
   assert.match(tools, /aria-label="Source on GitHub \(opens in a new tab\)"/);
   assert.doesNotMatch(tools, /rel="alternate"/);
-  assert.doesNotMatch(tools, /BUILT BY NATHAN HESS/);
-  assert.doesNotMatch(home, /BUILT BY NATHAN HESS/);
+  assert.doesNotMatch(tools, /BUILT BY NATE HESS/);
+  assert.doesNotMatch(home, /BUILT BY NATE HESS/);
   const newsroom = await (await fetch(base + '/newsroom')).text();
   const tracker = `<script async src="https://ackee-production-ebbc1874.up.railway.app/tracker.js" integrity="sha384-MahfbWyul7id8VVEunLDKhK7LZM5PlwERwTGpSHiDSk2+juD4o8ajDo73XnSCmR0" crossorigin="anonymous" data-ackee-server="https://ackee-production-ebbc1874.up.railway.app" data-ackee-domain-id="c092ec75-5be1-48b8-af13-866b9f924b55" data-ackee-opts='{ "detailed": false, "ignoreLocalhost": true, "ignoreOwnVisits": true }'></script>`;
   const missing = await (await fetch(base + '/blog/missing')).text();
@@ -221,7 +221,7 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(newsroom, /<h2 id="section-title">Latest coverage<\/h2>/);
   assert.match(newsroom, /id="pulse-all-coverage"[^>]*>All coverage<\/button>/);
   assert.doesNotMatch(newsroom, /Front page|id="front-page"/);
-  assert.doesNotMatch(newsroom, /BUILT BY NATHAN HESS/);
+  assert.doesNotMatch(newsroom, /BUILT BY NATE HESS/);
   assert.doesNotMatch(newsroom, /Go beyond the headline/);
   assert.match(newsroom, /Read the field notes/);
   assert.doesNotMatch(newsroom, /rel="alternate"/);
@@ -289,8 +289,15 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(post, /rel="alternate" type="application\/rss\+xml" title="Notes from the Frontier" href="https:\/\/nfs\.example\/blog\/feed\.xml"/);
   assert.match(post, /<time datetime="2026-09-14">September 14, 2026<\/time>/);
   const notes = await (await fetch(base + '/blog/notes')).text();
-  assert.match(notes, /name="twitter:card" content="summary"/);
-  assert.doesNotMatch(notes, /property="og:image"/);
+  assert.match(notes, /property="og:image" content="https:\/\/nfs\.example\/assets\/share\/site\.png\?v=[a-f0-9]{12}"/);
+  assert.match(post, /property="og:image:alt" content="Header"/);
+  const cards = { newsroom: 'newsroom', tools: 'toolbox', about: 'site', privacy: 'site' };
+  for (const [path, card] of Object.entries(cards)) {
+    const image = (await (await fetch(`${base}/${path}`)).text()).match(/property="og:image" content="https:\/\/nfs\.example(\/assets\/share\/([a-z]+)\.png\?v=[a-f0-9]{12})"/);
+    assert.equal(image?.[2], card, path);
+    const png = Buffer.from(await (await fetch(base + image[1])).arrayBuffer());
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], `${card} card size`);
+  }
   const tag = await fetch(base + '/blog/tag/identity');
   assert.equal(tag.status, 200);
   assert.equal(tag.headers.get('cache-control'), 'no-cache');
@@ -318,7 +325,7 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(newsroom, /"tags":\["Identity","Cloud Security"\]/);
   assert.match(newsroom, /"href":"\/blog\/tag\/cloud-security","description":"Tag archive"/);
   assert.match(searchIndexScript([{ slug: 'x', title: '<script>', description: 'note' }]), /\\u003cscript>/);
-  assert.match(newsroom, /name="twitter:card" content="summary"/);
+  assert.match(newsroom, /name="twitter:card" content="summary_large_image"/);
   assert.match(newsroom, /rel="icon" type="image\/png" sizes="32x32" href="\/assets\/favicon-32\.png\?v=[a-f0-9]{12}"/);
   assert.match(newsroom, /rel="apple-touch-icon" sizes="180x180" href="\/assets\/apple-touch-icon\.png\?v=[a-f0-9]{12}"/);
   assert.match(post, /rel="icon" href="\/favicon\.ico"/);
@@ -329,7 +336,7 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(sitemap.headers.get('content-type'), /application\/xml/);
   assert.equal(sitemap.headers.get('cache-control'), 'no-cache');
   const xml = await sitemap.text();
-  for (const loc of ['https://nfs.example/</loc>', 'https://nfs.example/newsroom', 'https://nfs.example/tools', 'https://nfs.example/privacy', 'https://nfs.example/blog/published', 'https://nfs.example/blog/notes', 'https://nfs.example/blog/tag/identity', 'https://nfs.example/blog/tag/cloud-security', 'https://nfs.example/blog/tag/notes']) {
+  for (const loc of ['https://nfs.example/</loc>', 'https://nfs.example/newsroom', 'https://nfs.example/tools', 'https://nfs.example/about', 'https://nfs.example/privacy', 'https://nfs.example/blog/published', 'https://nfs.example/blog/notes', 'https://nfs.example/blog/tag/identity', 'https://nfs.example/blog/tag/cloud-security', 'https://nfs.example/blog/tag/notes']) {
     assert.match(xml, new RegExp(loc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.doesNotMatch(xml, /secret|draft/);
@@ -461,6 +468,47 @@ test('inline figures wait and the hero image stays eager', () => {
   const html = postPage(post, { posts: [post] });
   assert.match(html, /class="post-hero"><img src="\/assets\/blog\/entra-default-settings-header\.jpg" alt="Header" loading="eager" fetchpriority="high" decoding="async" width="2048" height="1365" srcset="/);
   assert.match(html, /<time datetime="2026-09-14">September 14, 2026<\/time>/);
+});
+
+test('posts name the author and carry article data', async () => {
+  const post = parsePost(source('A </script> title', '2026-09-14', 'author: Nate Hess\ntags: [Identity]\nimage: /assets/blog/byod-hero.jpg\n'), 'a-title');
+  const html = postPage(post, { origin: 'https://nfs.example' });
+  const json = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1];
+  const data = JSON.parse(json);
+  assert.equal(data['@type'], 'BlogPosting');
+  assert.equal(data.headline, 'A </script> title');
+  assert.equal(data.datePublished, '2026-09-14');
+  assert.equal(data.url, 'https://nfs.example/blog/a-title');
+  assert.deepEqual(data.image, ['https://nfs.example/assets/blog/byod-hero.jpg']);
+  assert.equal(data.author.url, 'https://nfs.example/about');
+  assert.match(html, /By <a href="\/about" rel="author">Nate Hess<\/a>/);
+  const guest = postPage(parsePost(source('Guest', '2026-09-14', 'author: Someone Else\n'), 'guest'), {});
+  assert.match(guest, /By Someone Else</);
+  assert.doesNotMatch(guest, /rel="author"/);
+});
+
+test('published posts share one byline and a small set of tags, and retired tag pages redirect', async t => {
+  const posts = await loadPosts(new URL('../content/posts', import.meta.url).pathname);
+  assert.deepEqual([...new Set(posts.map(post => post.author))], ['Nate Hess']);
+  const live = new Set(collectTags(posts).map(tag => tag.slug));
+  for (const [from, to] of RETIRED_TAGS) {
+    assert.equal(live.has(from), false, `${from} is in use again; remove it from RETIRED_TAGS`);
+    assert.ok(live.has(to), `${from} redirects to ${to}, which no post uses`);
+  }
+  const server = createAppServer({ service: { getNews: async () => ({ articles: [], sources: [], updatedAt: null }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const retired = await fetch(`${base}/blog/tag/entra`, { redirect: 'manual' });
+  assert.equal(retired.status, 301);
+  assert.equal(retired.headers.get('location'), '/blog/tag/microsoft-entra');
+  const about = await (await fetch(`${base}/about`)).text();
+  assert.match(about, /<h1>About<\/h1>/);
+  assert.match(about, /href="\/about" aria-current="page"/);
+  assert.match(about, /independent collection of field notes, news, and tools by Nate Hess\. Covering security concepts across Identity, Cloud, and AI\./);
+  for (const [label, href] of [['GitHub', 'https://github.com/servicelogon'], ['Medium', 'https://medium.com/@nateahess'], ['X', 'https://x.com/servicelogon']]) {
+    assert.ok(about.includes(`href="${href}" target="_blank" rel="me noopener noreferrer" title="${label}" aria-label="${label} (opens in a new tab)"><svg`), label);
+  }
 });
 
 test('related notes fall back to the two newest other posts when tags do not overlap', () => {

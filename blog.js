@@ -85,6 +85,24 @@ export function tagSlug(tag) {
   return String(tag ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+// Retired tags whose pages may be bookmarked or indexed. Each goes to the tag
+// that replaced it, unless a post uses the old tag again.
+export const RETIRED_TAGS = new Map(Object.entries({
+  entra: 'microsoft-entra',
+  microsoft: 'microsoft-entra',
+  azure: 'microsoft-entra',
+  mfa: 'conditional-access',
+  'identity-security': 'identity',
+  'hybrid-identity': 'identity',
+  automation: 'ai',
+  evilginx: 'phishing',
+  evilginx2: 'phishing',
+  'session-hijacking': 'phishing',
+  cybersecurity: 'phishing',
+  healthcare: 'threat-intelligence',
+  'blue-team': 'threat-intelligence',
+}));
+
 // One sitemap/archive entry per slug. The label is the first spelling we saw;
 // lastmod is the newest post date so crawlers re-fetch when a tagged post is
 // added.
@@ -105,6 +123,22 @@ export function collectTags(posts) {
 }
 
 // ---------------------------------------------------------------------------
+// Author
+// ---------------------------------------------------------------------------
+// Shown on /about, linked from bylines, and named in each post's article data.
+
+export const AUTHOR = {
+  name: 'Nate Hess',
+  path: '/about',
+  // Icon shapes are from Simple Icons (CC0).
+  links: [
+    { label: 'GitHub', href: 'https://github.com/servicelogon', icon: '<path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>' },
+    { label: 'Medium', href: 'https://medium.com/@nateahess', icon: '<path d="M13.54 12a6.8 6.8 0 01-6.77 6.82A6.8 6.8 0 010 12a6.8 6.8 0 016.77-6.82A6.8 6.8 0 0113.54 12zM20.96 12c0 3.54-1.51 6.42-3.38 6.42-1.87 0-3.39-2.88-3.39-6.42s1.52-6.42 3.39-6.42 3.38 2.88 3.38 6.42M24 12c0 3.17-.53 5.75-1.19 5.75-.66 0-1.19-2.58-1.19-5.75s.53-5.75 1.19-5.75C23.47 6.25 24 8.83 24 12z"/>' },
+    { label: 'X', href: 'https://x.com/servicelogon', icon: '<path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/>' },
+  ],
+};
+
+// ---------------------------------------------------------------------------
 // SEO, sitemap, robots
 // ---------------------------------------------------------------------------
 // Canonical, Open Graph, and Twitter tags. Optional fields (robots, image,
@@ -113,14 +147,24 @@ export function collectTags(posts) {
 // a site path is resolved with absoluteUrl. Twitter uses summary_large_image
 // only when an image is present.
 
+// 1200x630 cards for pages without a photo of their own. Built by
+// scripts/build-share-images.js.
+export const SHARE_IMAGES = {
+  site: { src: '/assets/share/site.png', alt: 'New Frontier Security: field notes on AI, identity, and cloud security' },
+  newsroom: { src: '/assets/share/newsroom.png', alt: 'New Frontier Security Newsroom' },
+  toolbox: { src: '/assets/share/toolbox.png', alt: 'New Frontier Security Toolbox' },
+};
+
 export function seoHead({
   title,
   description,
   path,
   origin = '',
   image = null,
+  imageAlt = '',
   type = 'website',
   published = null,
+  author = null,
   robots = null
 }) {
   const url = absoluteUrl(origin, path);
@@ -141,12 +185,46 @@ export function seoHead({
     `<meta property="og:description" content="${escapeHtml(description)}">`,
     `<meta property="og:url" content="${escapeHtml(url)}">`,
     imageUrl ? `<meta property="og:image" content="${escapeHtml(imageUrl)}">` : '',
+    imageUrl && imageAlt ? `<meta property="og:image:alt" content="${escapeHtml(imageAlt)}">` : '',
     published ? `<meta property="article:published_time" content="${escapeHtml(published)}">` : '',
+    author ? `<meta name="author" content="${escapeHtml(author)}">` : '',
     `<meta name="twitter:card" content="${imageUrl ? 'summary_large_image' : 'summary'}">`,
     `<meta name="twitter:title" content="${escapeHtml(title)}">`,
     `<meta name="twitter:description" content="${escapeHtml(description)}">`,
     imageUrl ? `<meta name="twitter:image" content="${escapeHtml(imageUrl)}">` : '',
   ].filter(Boolean).join('');
+}
+
+// schema.org details for one post. A JSON script tag is data, so the CSP does
+// not treat it as an executable script; `<` is escaped as in the search index.
+
+export function articleData(post, origin = '') {
+  const url = absoluteUrl(origin, `/blog/${post.slug}`);
+  const image = post.image && (/^https?:/i.test(post.image) ? post.image : absoluteUrl(origin, post.image));
+  const known = post.author === AUTHOR.name;
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.description,
+    datePublished: post.date,
+    mainEntityOfPage: url,
+    url,
+    ...(image ? { image: [image] } : {}),
+    author: {
+      '@type': 'Person',
+      name: post.author,
+      ...(known ? { url: absoluteUrl(origin, AUTHOR.path), sameAs: AUTHOR.links.map(link => link.href) } : {}),
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'New Frontier Security',
+      url: absoluteUrl(origin, '/'),
+      logo: { '@type': 'ImageObject', url: absoluteUrl(origin, '/assets/new-frontier-security-logo.png') },
+    },
+    ...(post.tags?.length ? { keywords: post.tags.join(', ') } : {}),
+  };
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
 // Field notes only. The newsroom keeps its own pages and does not get a feed.
@@ -157,10 +235,10 @@ export function feedXml(posts, origin = '') {
     const pubDate = new Date(`${post.date}T12:00:00Z`).toUTCString();
     return `    <item><title>${xmlEscape(post.title)}</title><link>${xmlEscape(link)}</link><guid isPermaLink="true">${xmlEscape(link)}</guid><pubDate>${xmlEscape(pubDate)}</pubDate><description>${xmlEscape(post.description)}</description></item>`;
   }).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>Notes from the Frontier</title>\n    <link>${xmlEscape(absoluteUrl(origin, '/'))}</link>\n    <description>Notes, ideas, and field guides on identity and cloud security by Nathan Hess.</description>\n    <language>en-us</language>\n${items}\n  </channel>\n</rss>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>Notes from the Frontier</title>\n    <link>${xmlEscape(absoluteUrl(origin, '/'))}</link>\n    <description>Notes, ideas, and field guides on identity and cloud security by Nate Hess.</description>\n    <language>en-us</language>\n${items}\n  </channel>\n</rss>\n`;
 }
 
-// Home, newsroom, tools, privacy, each post, and each tag archive. lastmod
+// Home, newsroom, tools, about, privacy, each post, and each tag archive. lastmod
 // is omitted on the static routes because those pages are not dated.
 
 export function sitemapXml(posts, origin = '') {
@@ -168,6 +246,7 @@ export function sitemapXml(posts, origin = '') {
     { loc: absoluteUrl(origin, '/') },
     { loc: absoluteUrl(origin, '/newsroom') },
     { loc: absoluteUrl(origin, '/tools') },
+    { loc: absoluteUrl(origin, '/about') },
     { loc: absoluteUrl(origin, '/privacy') },
     ...posts.map(post => ({ loc: absoluteUrl(origin, `/blog/${post.slug}`), lastmod: post.date })),
     ...collectTags(posts).map(tag => ({ loc: absoluteUrl(origin, `/blog/tag/${tag.slug}`), lastmod: tag.lastmod })),
@@ -464,7 +543,7 @@ export function parsePost(source, slug, { includeDrafts = false } = {}) {
   const html = markdown.render(body, env);
   return {
     slug, title, description, date,
-    author: typeof data.author === 'string' ? data.author : 'Nathan Hess',
+    author: typeof data.author === 'string' ? data.author : AUTHOR.name,
     tags: Array.isArray(data.tags) ? data.tags.filter(tag => typeof tag === 'string').slice(0, 5) : [],
     draft: data.draft === true, sample: data.sample === true,
     copyableCode: data.copyableCode === true,
@@ -607,7 +686,7 @@ export function searchIndexScript(posts = []) {
 // Desktop nav and the mobile <details> menu share one link
 // list so the two places cannot drift. aria-current marks the active page.
 
-const NAV_LINKS = [['Blog', '/'], ['Newsroom', '/newsroom'], ['Toolbox', '/tools']];
+const NAV_LINKS = [['Blog', '/'], ['Newsroom', '/newsroom'], ['Toolbox', '/tools'], ['About', '/about']];
 export function navigation(active) {
   const links = NAV_LINKS.map(([name, href]) => `<a href="${href}"${active === name ? ' aria-current="page"' : ''}>${name}</a>`).join('');
   return `<div class="header-actions"><nav class="desktop-nav" aria-label="Main navigation">${links}</nav><button class="search-toggle" type="button" aria-label="Search the site" title="Search the site (Ctrl or Cmd + K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button><details class="site-menu"><summary aria-label="Open navigation menu"><span class="hamburger" aria-hidden="true"></span></summary><nav aria-label="Mobile navigation">${links}</nav></details></div>`;
@@ -638,16 +717,20 @@ const ACKEE_TRACKER = `<script async src="https://ackee-production-ebbc1874.up.r
 
 export function layout(title, description, active, body, seo = {}) {
   const documentTitle = active === 'Newsroom' ? 'New Frontier Security — Newsroom' : `${title} — New Frontier Security`;
+  // Posts and tag pages pass a photo; the rest share the site card.
+  const card = seo.image ? { src: seo.image, alt: seo.imageAlt } : seo.card || SHARE_IMAGES.site;
   const head = seoHead({
     title: documentTitle,
     description,
     path: seo.path || '/',
     origin: seo.origin || '',
-    image: seo.image || null,
+    image: card.src,
+    imageAlt: card.alt || '',
     type: seo.type || 'website',
     published: seo.published || null,
+    author: seo.author || null,
     robots: seo.robots || null
-  });
+  }) + (seo.data || '');
   const feed = active === 'Blog'
     ? `<link rel="alternate" type="application/rss+xml" title="Notes from the Frontier" href="${escapeHtml(absoluteUrl(seo.origin || '', '/blog/feed.xml'))}">`
     : '';
@@ -693,16 +776,16 @@ const noteRow = (post, { latest = false } = {}) => {
 // Home: one opening line, then every note as a hairline row.
 
 export function blogPage(posts, seo = {}) {
-  return layout('Blog', 'Notes, ideas, and field guides on identity and cloud security by Nathan Hess.', 'Blog', `
+  return layout('Blog', 'Notes, ideas, and field guides on identity and cloud security by Nate Hess.', 'Blog', `
     <section class="page-intro blog-intro"><div class="blog-intro-head"><h1>Blog</h1><a class="rss-link" href="/blog/feed.xml">RSS</a></div><p class="opening-line">Field notes and news from the new frontier of AI, Identity, and Cloud Security</p></section>
-    ${posts.length ? `<section class="note-index" aria-label="Field notes">${posts.map((post, index) => noteRow(post, { latest: index === 0 })).join('')}</section>` : '<section class="empty-state"><h2>A new chapter is on the way.</h2><p>Check back soon for the first field note.</p></section>'}`, { path: '/', origin: seo.origin || '', image: posts[0]?.image || null, posts });
+    ${posts.length ? `<section class="note-index" aria-label="Field notes">${posts.map((post, index) => noteRow(post, { latest: index === 0 })).join('')}</section>` : '<section class="empty-state"><h2>A new chapter is on the way.</h2><p>Check back soon for the first field note.</p></section>'}`, { path: '/', origin: seo.origin || '', image: posts[0]?.image || null, imageAlt: posts[0]?.imageAlt || '', posts });
 }
 
 // Single post: heading, optional hero, rendered Markdown. Open Graph type is
 // article and published is the post date so shares show as an article.
 
 export function postPage(post, seo = {}) {
-  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" fetchpriority="high" decoding="async"${attributeHtml(imageAttributes(post.image, POST_SIZES))}></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose"${post.copyableCode ? ' data-copyable-code="true"' : ''}>${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, type: 'article', published: post.date, posts: seo.posts || [post] });
+  return layout(post.title, post.description, 'Blog', `<article class="post-page"><a class="internal-button back-link" href="/">All field notes</a><header class="post-heading"><h1>${escapeHtml(post.title)}</h1>${post.showDeck === false ? '' : `<p class="post-deck">${escapeHtml(post.description)}</p>`}${metadata(post)}${tagChips(post)}<p class="byline">By ${post.author === AUTHOR.name ? `<a href="${AUTHOR.path}" rel="author">${escapeHtml(post.author)}</a>` : escapeHtml(post.author)}</p></header>${post.image ? `<figure class="post-hero"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}" loading="eager" fetchpriority="high" decoding="async"${attributeHtml(imageAttributes(post.image, POST_SIZES))}></figure>` : ''}${post.sample ? '<aside class="sample-note">This is a placeholder post to try out the blog. Replace it with your own field notes when you’re ready.</aside>' : ''}${post.toc?.filter(item => item.level === 2).length > 2 ? `<nav class="post-contents" aria-label="On this page"><h2>On this page</h2><ol>${post.toc.filter(item => item.level === 2).map(item => `<li><a href="#${escapeHtml(item.id)}">${escapeHtml(item.title)}</a></li>`).join('')}</ol></nav>` : ''}<div class="prose"${post.copyableCode ? ' data-copyable-code="true"' : ''}>${post.html}</div>${relatedPosts(post, seo.posts || [])}<a class="internal-button post-return" href="/">Back to the blog</a></article>`, { path: `/blog/${post.slug}`, origin: seo.origin || '', image: post.image || null, imageAlt: post.imageAlt || '', type: 'article', published: post.date, author: post.author, data: articleData(post, seo.origin || ''), posts: seo.posts || [post] });
 }
 
 function relatedPosts(post, posts) {
@@ -746,6 +829,18 @@ export function pageNotFoundPage(seo = {}) {
   return layout('Page not found', 'This page could not be found.', '', '<section class="empty-state"><p class="kicker">404 / OFF THE MAP</p><h1>This trail ends here.</h1><p>Nothing is published at that address.</p><a class="internal-button" href="/">Back to the blog</a></section>', { path: seo.path || '/', origin: seo.origin || '', robots: 'noindex', posts: seo.posts || [] });
 }
 
+// Who writes the site and how to reach them. Links come from AUTHOR.
+
+export function aboutPage(seo = {}) {
+  const contacts = AUTHOR.links.map(link => `<li><a href="${escapeHtml(link.href)}" target="_blank" rel="me noopener noreferrer" title="${escapeHtml(link.label)}" aria-label="${escapeHtml(`${link.label} (opens in a new tab)`)}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${link.icon}</svg></a></li>`).join('');
+  return layout('About', `New Frontier Security is an independent collection of field notes, news, and tools by ${AUTHOR.name}.`, 'About', `
+    <section class="page-intro about-intro"><h1>About</h1><p class="opening-line">New Frontier Security is an independent collection of field notes, news, and tools by ${escapeHtml(AUTHOR.name)}. Covering security concepts across Identity, Cloud, and AI.</p></section>
+    <div class="about-page">
+      <section><h2>What’s here</h2><ul class="about-list"><li><a href="/">Blog</a><span>Field notes and step-by-step guides</span></li><li><a href="/newsroom">Newsroom</a><span>Filterable news aggregator with reputable sources</span></li><li><a href="/tools">Toolbox</a><span>Free and open source tools</span></li></ul></section>
+      <section><h2>Get in touch</h2><ul class="about-social">${contacts}</ul><p>Found a mistake in a post or a problem with the site? <a href="https://github.com/servicelogon/NFS-Newsroom/issues" target="_blank" rel="noopener noreferrer" aria-label="Open an issue on GitHub (opens in a new tab)">Open an issue on GitHub</a>.</p></section>
+    </div>`, { path: AUTHOR.path, origin: seo.origin || '', posts: seo.posts || [] });
+}
+
 // Cookieless analytics disclosure. The footer links here; the header nav does not.
 
 export function privacyPage(seo = {}) {
@@ -757,9 +852,9 @@ export function privacyPage(seo = {}) {
 // renders the list and outbound links. Diagrams stay inside each row.
 
 export function toolsPage(seo = {}) {
-  return layout('Toolbox', 'Explore CAP Evaluator, Copilot Security Trail, Passkey AAGUID Lookup, and Entra Token Lab. Tools by Nathan Hess.', 'Toolbox', `
+  return layout('Toolbox', 'Explore CAP Evaluator, Copilot Security Trail, Passkey AAGUID Lookup, and Entra Token Lab. Tools by Nate Hess.', 'Toolbox', `
     <section class="page-intro tools-intro"><h1>Toolbox</h1><p class="opening-line">Tools for working in the Identity and Cloud security space.</p></section>
     <section class="tool-list" aria-label="Identity and security tools">
       ${TOOLBOX.map(toolCard).join('\n      ')}
-    </section>`, { path: '/tools', origin: seo.origin || '', posts: seo.posts || [] });
+    </section>`, { path: '/tools', origin: seo.origin || '', card: SHARE_IMAGES.toolbox, posts: seo.posts || [] });
 }

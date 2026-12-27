@@ -6,11 +6,8 @@ author: Nate Hess
 image: /assets/blog/evilginx-quick-start.jpg
 imageAlt: Pink figure beside the Evilginx Quick-Start Guide title
 tags:
-  - Cybersecurity
   - Phishing
-  - Evilginx
-  - Evilginx2
-  - Session Hijacking
+  - Identity
 draft: false
 ---
 
