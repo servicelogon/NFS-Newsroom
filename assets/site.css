@@ -96,6 +96,7 @@
 .about-page p a,.byline a { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--muted); }
 .about-list { margin:0; padding:0; list-style:none; }
 .about-list li { display:grid; grid-template-columns:7rem minmax(0,1fr); gap:4px 16px; align-items:baseline; padding:12px 0; border-bottom:1px solid var(--line); }
+.about-signature { white-space:nowrap; }
 .about-social { display:flex; flex-wrap:wrap; gap:12px; margin:0; padding:4px 0 0; list-style:none; }
 .about-social a { display:grid; place-items:center; width:48px; height:48px; border:1px solid var(--line); border-radius:50%; color:var(--ink); }
 .about-social a:hover { border-color:var(--ink); background:var(--hover); }

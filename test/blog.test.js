@@ -505,7 +505,7 @@ test('published posts share one byline and a small set of tags, and retired tag 
   const about = await (await fetch(`${base}/about`)).text();
   assert.match(about, /<h1>About<\/h1>/);
   assert.match(about, /href="\/about" aria-current="page"/);
-  assert.match(about, /independent collection of field notes, news, and tools by Nate Hess\. Covering security concepts across Identity, Cloud, and AI\./);
+  assert.match(about, /independent collection of field notes, news, and tools covering security concepts across Identity, Cloud, and AI\. This is a place where I’ll be sharing the things I’ve learned along my journey\. <span class="about-signature">- Nate Hess<\/span>/);
   for (const [label, href] of [['GitHub', 'https://github.com/servicelogon'], ['Medium', 'https://medium.com/@nateahess'], ['X', 'https://x.com/servicelogon']]) {
     assert.ok(about.includes(`href="${href}" target="_blank" rel="me noopener noreferrer" title="${label}" aria-label="${label} (opens in a new tab)"><svg`), label);
   }
