@@ -7,8 +7,8 @@ image: /assets/blog/building-a-secure-agent-for-ad-header.webp
 imageAlt: Classical statue with the title Building A Secure Agent for AD
 tags:
   - AI
-  - Automation
   - Active Directory
+  - Identity
 draft: false
 copyableCode: true
 ---

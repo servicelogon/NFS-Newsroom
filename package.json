@@ -13,7 +13,8 @@
     "check:categories": "node scripts/check-categories.js",
     "test:ui": "node tests/ui.cjs && node tests/pages.cjs",
     "check:content": "node scripts/check-content.js",
-    "images": "node scripts/build-images.js"
+    "images": "node scripts/build-images.js",
+    "images:share": "node scripts/build-share-images.js"
   },
   "dependencies": {
     "highlight.js": "^11.12.0",

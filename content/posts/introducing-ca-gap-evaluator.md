@@ -2,15 +2,13 @@
 title: Introducing CA Gap Evaluator
 description: A browser-only way to see where your Conditional Access coverage actually has holes.
 date: 2026-10-29
-author: Nate Hess
+author: Nathan Hess
 image: /assets/blog/conditional-access-gap-evaluator.jpg
 imageAlt: Cyan building beside the Entra ID Conditional Access Gap Evaluator title
 tags:
-  - Entra
-  - Identity
+  - Microsoft Entra
   - Conditional Access
-  - Security
-  - Microsoft
+  - Identity
 draft: false
 ---
 

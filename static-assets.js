@@ -36,6 +36,7 @@ for (const file of await readdir(join(ROOT, 'assets/blog/sized'), { withFileType
     files.set(`/assets/blog/sized/${file.name}`, [`assets/blog/sized/${file.name}`, 'image/webp']);
   }
 }
+for (const name of ['site', 'newsroom', 'toolbox']) files.set(`/assets/share/${name}.png`, [`assets/share/${name}.png`, 'image/png']);
 export const STATIC = new Map();
 const loading = new Set();
 async function prepare(path) {

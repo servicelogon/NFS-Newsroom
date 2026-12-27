@@ -2,15 +2,12 @@
 title: Evilginx Quick-start Guide
 description: A guide to quickly start a phishing assessment with Evilginx.
 date: 2024-12-06
-author: Nate Hess
+author: Nathan Hess
 image: /assets/blog/evilginx-quick-start.jpg
 imageAlt: Pink figure beside the Evilginx Quick-Start Guide title
 tags:
-  - Cybersecurity
   - Phishing
-  - Evilginx
-  - Evilginx2
-  - Session Hijacking
+  - Identity
 draft: false
 ---
 

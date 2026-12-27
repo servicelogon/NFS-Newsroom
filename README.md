@@ -60,12 +60,13 @@ The first post is `content/posts/entra-default-settings-that-you-should-change.m
 
 - `/` (also `/blog` and `/index.html`): blog home.
 - `/blog/<filename-without-extension>`: a complete blog post.
-- `/blog/tag/<tag>`: field notes that use that tag. Unknown tags return a 404 empty state, in the same style as a missing post.
+- `/about`: who writes the site and how to reach them. Edit the text in `aboutPage` and the links in `AUTHOR`, both in `blog.js`.
+- `/blog/tag/<tag>`: field notes that use that tag. Tags in `RETIRED_TAGS` (`blog.js`) redirect to their replacement. Unknown tags return a 404 empty state, in the same style as a missing post.
 - `/newsroom`: the existing news dashboard.
 - `/tools`: CAP Evaluator, Copilot Security Trail, Passkey AAGUID Lookup, and Entra Token Lab, with live-app and GitHub links.
 - `/sitemap.xml` and `/robots.txt`: public page index and crawler rules.
 
-Blog home, tag pages, posts, the newsroom, and tools include canonical URLs plus Open Graph and Twitter card tags. A post’s hero image is the Open Graph image when the post has one.
+Blog home, tag pages, posts, the newsroom, and tools include canonical URLs plus Open Graph and Twitter card tags. A post’s hero image is the Open Graph image when the post has one; other pages use a 1200x630 card from `assets/share`, drawn by `npm run images:share`. Posts also carry schema.org article data. Social sites need `SITE_ORIGIN` set to load these images.
 
 All pages have a top-right menu with Blog, Newsroom, and Toolbox. It works with keyboard and touch; Escape closes it and returns focus to its button. The visible search button, Cmd+K, or Ctrl+K opens a site-wide search palette for field notes, tools, and newsroom headlines. Keyboard focus stays inside the palette until it closes; focus then returns to the trigger.
 

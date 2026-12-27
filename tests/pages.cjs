@@ -37,7 +37,7 @@ const path = require('node:path');
     page.on('pageerror', error => errors.push(error.message));
     for (const width of [1440, 390, 320]) { // desktop, iPhone-ish, small phone
       await page.setViewportSize({width, height:1000});
-        for (const route of ['/', '/blog/entra-default-settings-that-you-should-change', '/blog/tag/conditional-access', '/tools', '/newsroom']) {
+        for (const route of ['/', '/blog/entra-default-settings-that-you-should-change', '/blog/tag/conditional-access', '/tools', '/newsroom', '/about']) {
         await page.goto(base + route);
         assert.equal(await page.getByText(/built by Nathan Hess/i).count(), 0, `${route} still shows the header credit`);
         if (route === '/newsroom') {
@@ -55,14 +55,14 @@ const path = require('node:path');
         assert.equal(await page.locator('.social-placeholder').count(), 0);
         assert.equal(await page.locator('.footer-contours').count(), 1);
         assert.equal(await page.locator('.footer-name').textContent(), 'New Frontier Security');
-        assert.equal(await page.locator('.footer-nav a').count(), 4);
+        assert.equal(await page.locator('.footer-nav a').count(), 5);
         assert.equal(await page.locator('.footer-nav a[href="/privacy"]').count(), 1);
         assert.equal(await page.locator('.footer-nav [aria-current="page"]').count(), 1);
         assert.equal(await page.locator('footer').getByText('©').count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} overflows at ${width}`);
         if (width > 700) { // CSS breakpoint: desktop nav vs hamburger
           assert.ok(await page.locator('.desktop-nav').isVisible());
-          assert.equal(await page.locator('.desktop-nav a').count(), 3);
+          assert.equal(await page.locator('.desktop-nav a').count(), 4);
           assert.equal(await page.locator('.desktop-nav [aria-current="page"]').count(), 1);
           assert.equal(await page.locator('.site-menu').isVisible(), false);
         } else {
@@ -214,7 +214,7 @@ const path = require('node:path');
     await page.locator('.site-menu summary').click();
     await page.waitForFunction(() => document.querySelector('main')?.inert === true);
     assert.deepEqual(await page.evaluate(() => ['.skip', '.brand', '.search-toggle', 'main', '.site-footer'].map(sel => document.querySelector(sel)?.inert)), [true, true, true, true, true]);
-    assert.equal(await page.locator('.site-menu nav a').count(), 3);
+    assert.equal(await page.locator('.site-menu nav a').count(), 4);
     assert.ok(await page.locator('.site-menu nav button.mobile-menu-search').isVisible());
     for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
       await page.keyboard.press(key);
@@ -244,13 +244,13 @@ const path = require('node:path');
     assert.notEqual(await page.locator('html').getAttribute('data-theme'), 'light');
     assert.equal(await page.locator('.theme-toggle').count(), 0);
     await page.goto(base);
-    assert.equal(await page.locator('.note-row .post-tags .tag').count(), 5);
+    assert.equal(await page.locator('.note-row .post-tags .tag').count(), 4);
     await page.locator('.note-row .post-tags .tag', { hasText: 'Identity' }).click();
     assert.ok(page.url().endsWith('/blog/tag/identity'));
     assert.ok(await page.getByRole('heading', { name: 'Identity', exact: true }).isVisible());
     assert.equal(await page.locator('.post-tile').count(), 1);
     await page.goto(base);
-    assert.equal(await page.locator('.note-row .tag').count(), 5);
+    assert.equal(await page.locator('.note-row .tag').count(), 4);
     assert.equal(await page.locator('[data-figure], .figure-row').count(), 0);
     assert.equal(await page.getByText('Stories in the last 24 hours').count(), 0);
     assert.equal(await page.getByRole('link', {name:'Read the story'}).count(), 0);
@@ -262,7 +262,7 @@ const path = require('node:path');
     assert.ok(await page.locator('.note-row.is-lead .note-media img').evaluate(img => img.complete && img.naturalWidth > 0));
     await page.locator('#featured-title a').click();
     assert.ok(page.url().endsWith('/blog/entra-default-settings-that-you-should-change'));
-    assert.equal(await page.locator('.post-heading .post-tags .tag').count(), 5);
+    assert.equal(await page.locator('.post-heading .post-tags .tag').count(), 4);
     await page.evaluate(() => document.fonts.ready);
     assert.match(await page.locator('.post-heading h1').evaluate(el => getComputedStyle(el).fontFamily), /Geist/i);
     assert.match(await page.locator('.prose p').first().evaluate(el => getComputedStyle(el).fontFamily), /Geist/i);

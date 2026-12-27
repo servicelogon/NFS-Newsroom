@@ -11,7 +11,7 @@ import { newsroomShell } from './newsroom-shell.js';
 import { newsQuery, newsPage, headlineSearch } from './news-api.js';
 import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
-import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, normalizeOrigin } from './blog.js';
+import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, aboutPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, SHARE_IMAGES, RETIRED_TAGS, normalizeOrigin } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf8'));
@@ -55,10 +55,11 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         return await html(200, blogPage(await loadPosts(postsDirectory), { origin }));
       }
       if (['/tools', '/tools/'].includes(url.pathname)) return await html(200, toolsPage({ origin, posts: await loadPosts(postsDirectory) }));
+      if (['/about', '/about/'].includes(url.pathname)) return await html(200, aboutPage({ origin, posts: await loadPosts(postsDirectory) }));
       if (['/privacy', '/privacy/'].includes(url.pathname)) return await html(200, privacyPage({ origin, posts: await loadPosts(postsDirectory) }));
       if (url.pathname === '/newsroom' || url.pathname === '/newsroom/') {
         return await html(200, layout('Newsroom', NEWSROOM_DESCRIPTION, 'Newsroom', newsroomBody, {
-          path: '/newsroom', origin, posts: await loadPosts(postsDirectory),
+          path: '/newsroom', origin, card: SHARE_IMAGES.newsroom, posts: await loadPosts(postsDirectory),
           styles: ['/assets/newsroom.css'], scripts: ['/assets/newsroom.js'], bodyClass: 'newsroom',
         }));
       }
@@ -75,6 +76,10 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         }
         const posts = await loadPosts(postsDirectory);
         const matches = posts.filter(post => post.tags.some(tag => tagSlug(tag) === slug));
+        if (!matches.length && RETIRED_TAGS.has(slug)) {
+          res.writeHead(301, { Location: `/blog/tag/${RETIRED_TAGS.get(slug)}`, 'Cache-Control': CACHE.meta });
+          return res.end();
+        }
         if (!matches.length) return await html(404, tagNotFoundPage({ origin, path: `/blog/tag/${slug}`, posts }));
         const label = matches.flatMap(post => post.tags).find(tag => tagSlug(tag) === slug);
         return await html(200, tagPage(label, matches, { origin, posts }));

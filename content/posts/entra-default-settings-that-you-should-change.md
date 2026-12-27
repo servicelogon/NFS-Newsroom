@@ -7,10 +7,9 @@ image: /assets/blog/entra-default-settings.jpg
 imageAlt: Entra Default Settings You Should Change on a blue field
 tags:
   - Microsoft Entra
+  - Conditional Access
   - Identity
   - Hardening
-  - Conditional Access
-  - MFA
 draft: false
 ---
 Out of the box, Entra (like most products) are not immediately secure by design. That's not a criticism of Microsoft, it's just the reality of defaults. Defaults are designed to work for everyone, to get everyone up and running as smoothly as possible. Security, unfortunately, doesn't work that way.

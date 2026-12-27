@@ -9,9 +9,6 @@ imageAlt: Hooded figure at a laptop behind the BYOD: Profile of the New Extortio
 tags:
   - Ransomware
   - Threat Intelligence
-  - Healthcare
-  - Blue Team
-  - Security
 draft: false
 ---
 
