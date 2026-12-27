@@ -2,7 +2,7 @@
 title: Introducing CA Gap Evaluator
 description: A browser-only way to see where your Conditional Access coverage actually has holes.
 date: 2026-10-29
-author: Nathan Hess
+author: Nate Hess
 image: /assets/blog/conditional-access-gap-evaluator.jpg
 imageAlt: Cyan building beside the Entra ID Conditional Access Gap Evaluator title
 tags:

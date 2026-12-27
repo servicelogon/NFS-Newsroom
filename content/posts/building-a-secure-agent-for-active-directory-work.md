@@ -2,7 +2,7 @@
 title: "Building a Secure Agent for Active Directory Work"
 description: Combining the most advanced tech we have with a 26 year old directory system (with lots of guardrails).
 date: 2026-12-17
-author: Nathan Hess
+author: Nate Hess
 image: /assets/blog/building-a-secure-agent-for-ad-header.webp
 imageAlt: Classical statue with the title Building A Secure Agent for AD
 tags:

@@ -35,7 +35,7 @@ Add a lowercase, hyphenated `.md` file to `content/posts`, for example `my-first
 title: My first field note
 description: A short summary for the blog home page.
 date: 2026-09-14
-author: Nathan Hess
+author: Nate Hess
 image: /assets/blog/my-first-field-note-header.jpg
 imageAlt: Short description of the preview image
 tags: [Identity, Cloud]
@@ -48,7 +48,7 @@ images, blockquotes, and fenced code blocks.
 
 The filename becomes the URL: `/blog/my-first-field-note`. The home page lists published posts newest first and features the latest entry. File metadata is checked on every request, so adding, editing, or removing a post takes effect on refresh. Unchanged Markdown and syntax highlighting are reused from memory. Copy files into this folder on the machine running the server; this is a folder workflow, not a browser upload form.
 
-`title`, `description`, and a valid `date` (`YYYY-MM-DD`) are required. `author` defaults to Nathan Hess; `tags`, `image`, `imageAlt`, `draft`, and `sample` are optional. Tags show up as chips on the blog home and the post page, and each tag has a page at `/blog/tag/<slug>` (`Conditional Access` becomes `conditional-access`). Set `image` to an HTTPS URL or a lowercase, hyphenated `.jpg`, `.jpeg`, or `.webp` file in `assets/blog` to show a preview image on the blog home, a header image on the post page, and that same image in the post’s social preview. Set `draft: true` to hide a post from the list, its direct URL, tag pages, and the sitemap. Add `sample: true` to display a sample-post notice. Invalid posts are skipped with a server log explaining the problem. Uppercase filenames, nested directories, and files other than `.md` are ignored. Dates control sorting, not scheduled publication; use `draft: true` for unpublished work.
+`title`, `description`, and a valid `date` (`YYYY-MM-DD`) are required. `author` defaults to Nate Hess; `tags`, `image`, `imageAlt`, `draft`, and `sample` are optional. Tags show up as chips on the blog home and the post page, and each tag has a page at `/blog/tag/<slug>` (`Conditional Access` becomes `conditional-access`). Set `image` to an HTTPS URL or a lowercase, hyphenated `.jpg`, `.jpeg`, or `.webp` file in `assets/blog` to show a preview image on the blog home, a header image on the post page, and that same image in the post’s social preview. Set `draft: true` to hide a post from the list, its direct URL, tag pages, and the sitemap. Add `sample: true` to display a sample-post notice. Invalid posts are skipped with a server log explaining the problem. Uppercase filenames, nested directories, and files other than `.md` are ignored. Dates control sorting, not scheduled publication; use `draft: true` for unpublished work.
 
 Blog images are registered at startup; restart the server after adding a new image. Then run `npm run images` and commit `assets/blog/sized`: it writes smaller WebP copies so phones and thumbnails do not download the full file. If you skip it, the page serves the original. Run `npm run check:content` to catch missing assets and invalid metadata before publishing. Long posts include anchored contents, and related field notes appear when tags overlap.
 
