@@ -373,8 +373,8 @@ const path = require('node:path');
     assert.equal(targetState.barWidth, '2px');
     assert.equal(targetState.barColor, 'rgb(247, 255, 0)');
     await page.setViewportSize({ width: 320, height: 1000 });
-    for (const anchor of await page.locator('.tool-actions a').all()) {
-      assert.match(await anchor.getAttribute('href'), /^https:\/\//);
+    for (const anchor of await page.locator('.tool-actions a').all()) assert.match(await anchor.getAttribute('href'), /^https:\/\//);
+    for (const anchor of await page.locator('.tool-row a').all()) {
       assert.match(await anchor.getAttribute('rel'), /noopener/);
       assert.equal(await anchor.getAttribute('target'), '_blank');
       assert.match(await anchor.getAttribute('aria-label'), /opens in a new tab/);

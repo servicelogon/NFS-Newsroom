@@ -646,7 +646,7 @@ export const SITE_TOOLS = TOOLBOX.map(tool => ({
 
 function toolCard(tool) {
   const guide = tool.guideHref && tool.guideLabel
-    ? `<p class="tool-guide"><a href="${escapeHtml(tool.guideHref)}">${escapeHtml(tool.guideLabel)}</a></p>`
+    ? `<p class="tool-guide"><a href="${escapeHtml(tool.guideHref)}" target="_blank" rel="noopener" aria-label="${escapeHtml(`${tool.guideLabel} (opens in a new tab)`)}">${escapeHtml(tool.guideLabel)}</a></p>`
     : '';
   const note = tool.note ? `<p class="tool-note">${escapeHtml(tool.note)}</p>` : '';
   return `<article class="tool-row" id="${escapeHtml(tool.id)}">${tool.visual}<div class="tool-copy"><h2>${escapeHtml(tool.title)}</h2><p>${escapeHtml(tool.description)}</p>${guide}${note}</div><div class="tool-actions"><a class="tool-launch btn btn-primary" href="${escapeHtml(tool.launchHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(tool.launchLabel)}">Open</a><a class="source-link btn btn-ghost" href="${escapeHtml(tool.sourceHref)}" target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub (opens in a new tab)">Source</a></div></article>`;

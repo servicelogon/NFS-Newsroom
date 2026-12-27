@@ -187,7 +187,7 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(tools, /https:\/\/servicelogon.github.io\/entra-auth-flow-visualizer\//);
   assert.match(tools, /https:\/\/github\.com\/servicelogon\/CAP-Evaluator/);
   assert.match(tools, /https:\/\/github\.com\/servicelogon\/entra-auth-flow-visualizer/);
-  assert.match(tools, /<p class="tool-guide"><a href="\/blog\/introducing-ca-gap-evaluator">Read the walkthrough<\/a><\/p>/);
+  assert.match(tools, /<p class="tool-guide"><a href="\/blog\/introducing-ca-gap-evaluator" target="_blank" rel="noopener" aria-label="Read the walkthrough \(opens in a new tab\)">Read the walkthrough<\/a><\/p>/);
   assert.match(tools, /<div class="lookup-code"><span class="lookup-line">xxxxxxxx-xxxx-xxxx<\/span><span class="lookup-line">-xxxx-xxxxxxxxxxxx<\/span><\/div>/);
   assert.match(tools, /"title":"Entra Token Lab","href":"\/tools#entra-token-lab"/);
   assert.match(tools, /aria-label="Hit the trail \(opens in a new tab\)"/);
