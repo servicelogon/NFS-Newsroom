@@ -162,7 +162,8 @@ Do not expose tenant messages through the public RSS API or cache.
 
 ## Caching and Safety
 
-- Feed URLs come from a fixed server-side allowlist; requests cannot supply source URLs or turn the service into a proxy.
+- Feed URLs come from a fixed server-side allowlist; callers cannot supply feed URLs.
+- Newsroom cards load publisher pictures through `GET /api/news-image?src=&w=`. `src` must be an `imageUrl` on the current news snapshot. The server resolves the host once, connects only to a public address from that lookup, allows ports 80 and 443, follows at most four hops, accepts jpeg, png, webp, gif, avif, and catalog SVG by magic bytes, caps the download at 5,000,000 bytes, rasterizes SVG, and returns a WebP no wider than `w` (`224`, `296`, or `960`) with `Cache-Control: public, max-age=86400`. Each client may request 1,200 card images a minute. The limit uses `X-Real-IP`. A missing or invalid value falls back to `socket.remoteAddress`. Railway's public networking specs say "`X-Real-IP` for identifying client's remote IP": https://docs.railway.com/networking/public-networking/specs-and-limits. Expired limiter entries are dropped, and the map is capped at 4,096 addresses. Catalog SVG stays because the Malwarebytes icon is SVG; an SVG with no usable width, height, or viewBox is rejected, and edges above 1024 are rejected. Production pins `sharp` to 0.35.6.
 - Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA feed has a 10,000,000-byte limit, set in `sources.js`.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
@@ -176,7 +177,7 @@ Do not expose tenant messages through the public RSS API or cache.
 - `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. Browser news/search requests revalidate cached query responses. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
 - Static assets are read, hashed, and precompressed once at startup. Module imports include dependency hashes, so browsers do not mix versions after a deploy. Dynamic text responses use asynchronous Brotli/gzip with a bounded compression cache and ETags.
 - `sitemap.xml` and `robots.txt` use `no-cache` so new posts and tags show up without waiting out a long cache.
-- Only the documented page routes, `/api/news`, `/api/search`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.
+- Only the documented page routes, `/api/news`, `/api/search`, `/api/news-image`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.
 - The Content Security Policy is enforced. Images may load from any HTTPS host because publishers change image hosts without notice; scripts, connections, and other resources stay limited to this site and its analytics server.
 - Feed strings are plain text, not trusted markup. Frontend consumers should render them with text APIs, not `innerHTML`.
 
@@ -188,6 +189,7 @@ This project is intended for a single local process or private preview, not a ha
 |---|---|
 | `server.js` | HTTP route allowlist and app lifecycle |
 | `news-service.js` | Bounded RSS ingestion, coalescing, disk cache, freshness and retention |
+| `news-image.js` | Same-origin news card image resize, allow-list, and cache |
 | `news-archive.js` / `news-data-dir.js` | 4-week rolling archive and writable `NEWS_DATA_DIR` fallback |
 | `news-api.js` | Query validation, paging, full-catalog counts, compact search |
 | `docker-entrypoint.js` | Prepare the data directory as root, then drop to `node` |
