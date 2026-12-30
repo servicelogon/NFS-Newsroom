@@ -43,7 +43,7 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
       if (url.pathname === '/health') {
         return await send(200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8');
       }
-      const host = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+      const host = String(req.headers.host || '').replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
       if (origin && host === 'nfs-newsroom-production.up.railway.app') {
         res.writeHead(301, { Location: `${origin}${url.pathname}${url.search}`, 'Cache-Control': CACHE.meta });
         return res.end();

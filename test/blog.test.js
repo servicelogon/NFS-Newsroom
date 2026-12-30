@@ -682,8 +682,13 @@ test('Railway host redirects to SITE_ORIGIN except for /health', async t => {
   const redirected = await rawGet(`http://127.0.0.1:${port}/about?x=1`, { Host: 'nfs-newsroom-production.up.railway.app' });
   assert.equal(redirected.status, 301);
   assert.equal(redirected.headers.location, 'https://nfs.example/about?x=1');
+  const dotted = await rawGet(`http://127.0.0.1:${port}/about?x=1`, { Host: 'nfs-newsroom-production.up.railway.app.' });
+  assert.equal(dotted.status, 301);
+  assert.equal(dotted.headers.location, 'https://nfs.example/about?x=1');
   const health = await rawGet(`http://127.0.0.1:${port}/health`, { Host: 'nfs-newsroom-production.up.railway.app' });
   assert.equal(health.status, 200);
+  const dottedHealth = await rawGet(`http://127.0.0.1:${port}/health`, { Host: 'nfs-newsroom-production.up.railway.app.' });
+  assert.equal(dottedHealth.status, 200);
   const local = await rawGet(`http://127.0.0.1:${port}/about`, { Host: `127.0.0.1:${port}` });
   assert.equal(local.status, 200);
 });
