@@ -147,20 +147,51 @@ function isPublicIp(address) {
     if (a === 203 && b === 0 && c === 113) return false;
     return true;
   }
-  if (ip === '::1' || ip === '::') return false;
-  if (ip.startsWith('fe80') || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('ff')) return false;
-  if (isDocumentationIpv6(ip)) return false;
-  return isIP(ip) === 6;
+  if (isIP(ip) !== 6) return false;
+  const parts = parseIpv6(ip);
+  if (!parts) return false;
+  if (parts.every(part => part === 0) || (parts.slice(0, 7).every(part => part === 0) && parts[7] === 1)) return false;
+  if ((parts[0] & 0xffc0) === 0xfe80 || (parts[0] & 0xffc0) === 0xfec0) return false;
+  if ((parts[0] & 0xfe00) === 0xfc00 || (parts[0] & 0xff00) === 0xff00) return false;
+  if (parts[0] === 0x2001 && parts[1] === 0x0db8) return false;
+  const embedded = embeddedIpv4(parts);
+  if (embedded) return isPublicIp(embedded);
+  return true;
 }
 
-function isDocumentationIpv6(ip) {
+function parseIpv6(ip) {
   const [head, tail] = ip.split('::');
-  const left = head ? head.split(':') : [];
-  const right = tail ? tail.split(':') : [];
-  const missing = Math.max(0, 8 - left.length - right.length);
-  const parts = [...left, ...Array(ip.includes('::') ? missing : 0).fill('0'), ...right];
-  if (parts.length < 2) return false;
-  return Number.parseInt(parts[0], 16) === 0x2001 && Number.parseInt(parts[1], 16) === 0x0db8;
+  const expand = parts => {
+    const out = [];
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.includes('.')) {
+        const octets = part.split('.').map(Number);
+        if (octets.length !== 4 || octets.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return null;
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        const value = Number.parseInt(part, 16);
+        if (!Number.isInteger(value)) return null;
+        out.push(value);
+      }
+    }
+    return out;
+  };
+  const left = expand(head ? head.split(':') : []);
+  const right = expand(ip.includes('::') && tail ? tail.split(':') : []);
+  if (!left || !right) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 0 || (!ip.includes('::') && missing !== 0)) return null;
+  return [...left, ...Array(ip.includes('::') ? missing : 0).fill(0), ...right];
+}
+
+function embeddedIpv4(parts) {
+  const ipv4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  if (parts.slice(0, 5).every(part => part === 0) && parts[5] === 0xffff) return ipv4(parts[6], parts[7]);
+  if (parts.slice(0, 6).every(part => part === 0)) return ipv4(parts[6], parts[7]);
+  if (parts[0] === 0x64 && parts[1] === 0xff9b && parts.slice(2, 6).every(part => part === 0)) return ipv4(parts[6], parts[7]);
+  if (parts[0] === 0x2002) return ipv4(parts[1], parts[2]);
+  return null;
 }
 
 function allowedPort(url) {

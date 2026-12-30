@@ -327,3 +327,28 @@ test('benchmark and documentation address ranges are blocked', async () => {
   }
   assert.equal(await blockedTarget('https://8.8.8.8/card.jpg'), false);
 });
+
+test('DNS answers in IPv6 mapped, link-local, NAT64, and 6to4 private forms are blocked', async t => {
+  const originalPromises = dnsPromises.lookup.bind(dnsPromises);
+  const answers = [
+    '::ffff:7f00:1',
+    'fe90::1',
+    'febf::1',
+    '64:ff9b::7f00:1',
+    '64:ff9b::a9fe:a9fe',
+    '2002:7f00:1::',
+    '2002:a9fe:a9fe::',
+  ];
+  t.after(() => {
+    dnsPromises.lookup = originalPromises;
+    syncBuiltinESMExports();
+  });
+  for (const address of answers) {
+    dnsPromises.lookup = async () => [{ address, family: 6 }];
+    syncBuiltinESMExports();
+    assert.equal(await blockedTarget('https://rebind.test/card.jpg'), true, address);
+  }
+  dnsPromises.lookup = async () => [{ address: '2001:4860:4860::8888', family: 6 }];
+  syncBuiltinESMExports();
+  assert.equal(await blockedTarget('https://rebind.test/card.jpg'), false);
+});
