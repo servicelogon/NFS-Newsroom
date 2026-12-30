@@ -674,6 +674,32 @@ test('the Entra defaults post uses the header image, and the AD post does not sk
   }
 });
 
+test('the Entra defaults post header, share image, and JSON-LD derive from entra-default-settings.jpg', async t => {
+  const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
+  const entra = posts.find(post => post.slug === 'entra-default-settings-that-you-should-change');
+  assert.equal(entra.image, '/assets/blog/entra-default-settings.jpg');
+  const fromOriginal = /\/assets\/blog\/(?:sized\/)?entra-default-settings(?:-\d+)?\.(?:jpe?g|webp)(?:\?v=[a-f0-9]{12})?$/;
+  const html = postPage(entra, { origin: 'https://nfs.example', posts });
+  assert.match(html, /class="post-hero"><img src="\/assets\/blog\/entra-default-settings\.jpg"/);
+  const og = html.match(/property="og:image" content="([^"]+)"/)[1];
+  assert.match(og, fromOriginal);
+  const posting = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'].find(node => node['@type'] === 'BlogPosting');
+  assert.match(posting.image[0], fromOriginal);
+  const home = blogPage(posts, { origin: 'https://nfs.example' });
+  assert.match(home, /class="note-row post-tile is-lead"[\s\S]*?<img src="\/assets\/blog\/entra-default-settings\.jpg"/);
+  const server = createAppServer({ siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const served = await (await fetch(`${base}/blog/entra-default-settings-that-you-should-change`)).text();
+  const servedOg = served.match(/property="og:image" content="([^"]+)"/)[1];
+  assert.match(servedOg, fromOriginal);
+  const servedPosting = JSON.parse(served.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'].find(node => node['@type'] === 'BlogPosting');
+  assert.match(servedPosting.image[0], fromOriginal);
+  const servedHome = await (await fetch(base)).text();
+  assert.match(servedHome, /class="note-row post-tile is-lead"[\s\S]*?<img src="\/assets\/blog\/entra-default-settings\.jpg\?v=[a-f0-9]{12}"/);
+});
+
 test('Railway host redirects to SITE_ORIGIN except for /health', async t => {
   const server = createAppServer({ siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
