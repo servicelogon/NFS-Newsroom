@@ -285,6 +285,9 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(post, /<ul class="post-tags">.*href="\/blog\/tag\/identity"/s);
   assert.match(post, /property="og:type" content="article"/);
   assert.match(post, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}"/);
+  assert.match(post, /"image":\["https:\/\/nfs\.example\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}"\]/);
+  assert.match(post, /"logo":\{"@type":"ImageObject","url":"https:\/\/nfs\.example\/assets\/new-frontier-security-logo\.png\?v=[a-f0-9]{12}"\}/);
+  assert.match(post, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}"/);
   assert.match(post, /rel="canonical" href="https:\/\/nfs\.example\/blog\/published"/);
   assert.match(post, /rel="alternate" type="application\/rss\+xml" title="Notes from the Frontier" href="https:\/\/nfs\.example\/blog\/feed\.xml"/);
   assert.match(post, /<time datetime="2026-09-14">September 14, 2026<\/time>/);
@@ -581,6 +584,21 @@ test('copyableCode frontmatter defaults to false and opts in on postPage; blogPa
   const home = blogPage([optedIn]);
   assert.match(home, /class="page-intro blog-intro"[\s\S]*<a class="rss-link" href="\/blog\/feed\.xml">RSS<\/a>/);
   assert.doesNotMatch(home, /class="footer-nav"[\s\S]*\/blog\/feed\.xml/);
+});
+
+test('asset versioning leaves title and description text unchanged', async t => {
+  const dir = await directory(t);
+  await writeFile(join(dir, 'asset-text.md'), source('/assets/site.js', '2026-09-14', 'description: /assets/site.css\n'));
+  const server = createAppServer({ postsDirectory: dir, siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const html = await (await fetch(`http://127.0.0.1:${server.address().port}/blog/asset-text`)).text();
+  assert.match(html, /<h1>\/assets\/site\.js<\/h1>/);
+  assert.match(html, /name="description" content="\/assets\/site\.css"/);
+  assert.match(html, /property="og:description" content="\/assets\/site\.css"/);
+  assert.match(html, /"headline":"\/assets\/site\.js"/);
+  assert.match(html, /"description":"\/assets\/site\.css"/);
+  assert.match(html, /"logo":\{"@type":"ImageObject","url":"https:\/\/nfs\.example\/assets\/new-frontier-security-logo\.png\?v=[a-f0-9]{12}"\}/);
 });
 
 test('blog lists send sized copies, and an image without copies falls back to the original', () => {

@@ -73,10 +73,52 @@ async function prepare(path) {
   return asset;
 }
 for (const path of files.keys()) await prepare(path);
-export function versionedHtml(html) {
+function versionedAssetUrl(url, origin) {
+  const raw = String(url || '').trim();
+  if (!raw) return url;
+  let path = '';
+  if (raw.startsWith('/assets/')) path = raw.split(/[?#]/)[0];
+  else if (origin) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.origin !== new URL(origin).origin) return url;
+      path = parsed.pathname;
+    } catch { return url; }
+  } else return url;
+  const asset = STATIC.get(path);
+  if (!asset || !path.startsWith('/assets/')) return url;
+  return raw.replace(path, `${path}?v=${asset.hash}`);
+}
+
+function versionedSrcset(value, origin) {
+  return String(value).split(',').map(part => {
+    const token = part.trim();
+    if (!token) return part;
+    const match = token.match(/^(\S+)(.*)$/);
+    return `${versionedAssetUrl(match[1], origin)}${match[2]}`;
+  }).join(', ');
+}
+
+const JSON_LD_URL_KEYS = new Set(['url', 'image', 'logo', 'contentUrl', 'thumbnailUrl', 'embedUrl', 'item']);
+
+function versionedJsonLd(json, origin) {
+  try {
+    const walk = (value, key = '') => {
+      if (typeof value === 'string') return JSON_LD_URL_KEYS.has(key) ? versionedAssetUrl(value, origin) : value;
+      if (Array.isArray(value)) return value.map(item => walk(item, key));
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).map(([child, item]) => [child, walk(item, child)]));
+      }
+      return value;
+    };
+    return JSON.stringify(walk(JSON.parse(json))).replace(/</g, '\\u003c');
+  } catch { return json; }
+}
+
+export function versionedHtml(html, origin = '') {
   let out = String(html);
-  for (const [path, asset] of [...STATIC].sort(([a], [b]) => b.length - a.length)) {
-    if (path.startsWith('/assets/')) out = out.replaceAll(path, `${path}?v=${asset.hash}`);
-  }
-  return out;
+  out = out.replace(/(href|src)="([^"]*)"/g, (full, attr, value) => `${attr}="${versionedAssetUrl(value, origin)}"`);
+  out = out.replace(/((?:property|name)="(?:og:image|twitter:image)" content)="([^"]*)"/g, (full, attr, value) => `${attr}="${versionedAssetUrl(value, origin)}"`);
+  out = out.replace(/srcset="([^"]*)"/g, (full, value) => `srcset="${versionedSrcset(value, origin)}"`);
+  return out.replace(/<script type="application\/ld\+json">([^<]*)<\/script>/g, (full, json) => `<script type="application/ld+json">${versionedJsonLd(json, origin)}</script>`);
 }

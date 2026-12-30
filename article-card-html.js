@@ -45,14 +45,17 @@ export function articleCardHtml(story, { lead = false, source = {} } = {}) {
     ? `<button type="button" class="story-sector story-filter-chip" data-filter-sector="${escapeHtml(specificSector.id)}" aria-label="${escapeHtml(`Filter by ${specificSector.name}`)}">${escapeHtml(specificSector.name)}</button>`
     : '';
   const deck = lead && story.summary ? `<p class="story-deck">${escapeHtml(story.summary)}</p>` : '';
-  return `<article class="${classes}" data-article-id="${escapeHtml(story.id || '')}" style="--topic-color:${escapeHtml(topic.color)}">${media}<div class="story-copy">${storyTime(story.publishedAt)}<h2><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(title)}</a></h2>${deck}<div class="story-meta"><span class="story-source">${escapeHtml(story.source || 'Publisher')}</span><button type="button" class="topic story-filter-chip" data-filter-topic="${escapeHtml(topic.id)}" aria-label="${escapeHtml(`Filter by ${topic.name}`)}">${escapeHtml(topic.name)}</button>${sector}${storyBadges(story, source)}</div></div></article>`;
+  return `<article class="${classes}" data-article-id="${escapeHtml(story.id || '')}" data-topic="${escapeHtml(topic.id)}">${media}<div class="story-copy">${storyTime(story.publishedAt)}<h2><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(title)}</a></h2>${deck}<div class="story-meta"><span class="story-source">${escapeHtml(story.source || 'Publisher')}</span><button type="button" class="topic story-filter-chip" data-filter-topic="${escapeHtml(topic.id)}" aria-label="${escapeHtml(`Filter by ${topic.name}`)}">${escapeHtml(topic.name)}</button>${sector}${storyBadges(story, source)}</div></div></article>`;
 }
 
-export function newsroomFeedHtml(page, { loadError = '' } = {}) {
+export function newsroomCards(page, { loadError = '' } = {}) {
   const sources = new Map((page.sources || []).map(source => [source.name, source]));
-  const cards = (page.articles || []).map((story, index) => articleCardHtml(
+  return (page.articles || []).map((story, index) => articleCardHtml(
     { ...story, stale: story.stale || Boolean(loadError) },
     { lead: index === 0, source: sources.get(story.source) || {} },
   )).filter(Boolean);
-  return cards.join('');
+}
+
+export function newsroomFeedHtml(page, options = {}) {
+  return newsroomCards(page, options).join('');
 }

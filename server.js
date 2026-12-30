@@ -20,7 +20,7 @@ const NEWSROOM_DESCRIPTION = 'A considered view of cloud and identity security n
 // HTTP handler: GET/HEAD only. Routes are an allow-list — unknown paths 404.
 export function createAppServer({ service = createNewsService(), postsDirectory = join(ROOT, 'content/posts'), siteOrigin = SITE_ORIGIN } = {}) {
   const origin = normalizeOrigin(siteOrigin);
-  const respond = createResponseSender(versionedHtml);
+  const respond = createResponseSender(html => versionedHtml(html, origin));
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');

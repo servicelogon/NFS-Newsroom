@@ -80,4 +80,142 @@ test('GET /newsroom applies the shareable topic filter in the first HTML', async
   const html = await (await fetch(base + '/newsroom?topic=identity')).text();
   assert.match(html, /Crawlable identity headline/);
   assert.doesNotMatch(html, /Cloud only headline/);
+  assert.match(html, /<h2 id="section-title">Identity security<\/h2>/);
+  assert.match(html, /id="description">Access, authentication, tokens, and account compromise\./);
+  assert.match(html, /Showing Identity, 1 article/);
+  assert.doesNotMatch(html, /id="clear-filters"[^>]*\shidden/);
+});
+
+test('GET /newsroom puts the shareable query in the first HTML', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [
+        story,
+        { ...story, id: 'rare-1', title: 'Rare searchable token', url: 'https://example.com/rare', category: 'vulnerabilities' },
+      ],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom?q=Rare')).text();
+  assert.match(html, /Rare searchable token/);
+  assert.doesNotMatch(html, /Crawlable identity headline/);
+  assert.match(html, /id="newsroom-query"[^>]*value="Rare"/);
+  assert.match(html, /Showing matches for “Rare”, 1 article/);
+});
+
+test('GET /newsroom keeps $& and $$ in a headline', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [{
+        ...story,
+        title: 'Price $& and $$ hold',
+        summary: 'Lead copy with $& and $$',
+      }],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom')).text();
+  assert.match(html, /Price \$&amp; and \$\$ hold/);
+  assert.match(html, /Lead copy with \$&amp; and \$\$/);
+  assert.equal((html.match(/id="feed"/g) || []).length, 1);
+  assert.doesNotMatch(html, /skeleton-story/);
+});
+
+test('GET /newsroom cards use topic data attributes and no inline styles', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [story],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom')).text();
+  const card = html.match(/<article class="story[^"]*"[^>]*>/);
+  assert.ok(card, 'server-rendered story card');
+  assert.doesNotMatch(card[0], /\sstyle=/);
+  assert.match(card[0], /data-topic="identity"/);
+  assert.doesNotMatch(html, /<article class="story[^"]*"[^>]*\sstyle=/);
+});
+
+test('GET /newsroom keeps dollar signs and asset paths in story titles', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [{
+        ...story,
+        title: 'Avoid $& in /assets/site.js notes',
+        summary: 'Lead copy with $& and /assets/site.js',
+      }],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom')).text();
+  assert.match(html, /Avoid \$&amp; in \/assets\/site\.js notes/);
+  assert.match(html, /Lead copy with \$&amp; and \/assets\/site\.js/);
+  assert.equal((html.match(/id="feed"/g) || []).length, 1);
+  assert.doesNotMatch(html, /skeleton-story/);
+  assert.match(html, /src="\/assets\/newsroom\.js\?v=[a-f0-9]{12}"/);
+});
+
+test('GET /newsroom keeps a dollar sign in the shareable query field', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [{ ...story, title: 'Price $& hold', url: 'https://example.com/price' }],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom?q=' + encodeURIComponent('$&'))).text();
+  assert.match(html, /Price \$&amp; hold/);
+  assert.match(html, /id="newsroom-query"[^>]*value="\$&amp;"/);
+  assert.equal((html.match(/id="feed"/g) || []).length, 1);
+});
+
+test('GET /newsroom counts only the cards that survive an unsafe URL drop', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [
+        story,
+        { ...story, id: 'bad-mixed', title: 'Dropped mixed unsafe', url: 'javascript:alert(1)' },
+      ],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom?topic=identity')).text();
+  assert.match(html, /Crawlable identity headline/);
+  assert.doesNotMatch(html, /Dropped mixed unsafe/);
+  assert.match(html, /Showing Identity, 1 article/);
+  assert.doesNotMatch(html, /Showing Identity, 2 articles/);
+});
+
+test('GET /newsroom shows the empty state when every story URL is unsafe', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [{ ...story, id: 'bad-only', title: 'Dropped unsafe link', url: 'javascript:alert(1)' }],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom')).text();
+  assert.doesNotMatch(html, /Dropped unsafe link/);
+  assert.doesNotMatch(html, /<h2><a href=/);
+  assert.match(html, /<div class="empty" id="empty">/);
+  assert.doesNotMatch(html, /<div class="empty" id="empty" hidden>/);
+  assert.match(html, /No articles to show/);
+});
+
+test('GET /newsroom leaves publisher URLs that contain /assets/ paths unchanged', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [{
+        ...story,
+        title: 'Publisher path includes /assets/site.js',
+        url: 'https://news.example/assets/site.js',
+        imageUrl: 'https://cdn.example/assets/newsroom.css',
+      }],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom')).text();
+  assert.match(html, /href="https:\/\/news\.example\/assets\/site\.js"/);
+  assert.match(html, /src="https:\/\/cdn\.example\/assets\/newsroom\.css"/);
+  assert.doesNotMatch(html, /https:\/\/news\.example\/assets\/site\.js\?v=/);
+  assert.doesNotMatch(html, /https:\/\/cdn\.example\/assets\/newsroom\.css\?v=/);
+  assert.match(html, /src="\/assets\/newsroom\.js\?v=[a-f0-9]{12}"/);
 });
