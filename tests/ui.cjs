@@ -34,7 +34,6 @@ const assert = require('node:assert/strict');
   let offline = false, release;
   let gate = new Promise(resolve => { release = resolve; });
   const server = createAppServer({ service: { getNews: async () => {
-    if (gate) await gate;
     if (offline) throw new Error('Service offline');
     return snapshot;
   } }, fetchImpl: publisherFetch });
@@ -56,8 +55,13 @@ const assert = require('node:assert/strict');
         });
       });
     });
+    await page.route(url => url.pathname === '/api/news', async route => {
+      if (gate) await gate;
+      await route.continue();
+    });
     await page.goto(base + '/newsroom');
-    await expect(page.locator('#feed .skeleton-story')).toHaveCount(4);
+    await expect(page.locator('#feed > .story:not(.skeleton-story)')).toHaveCount(40);
+    await expect(page.locator('#feed .skeleton-story')).toHaveCount(0);
     await expect(page.locator('#coverage-pulse')).toHaveAttribute('data-loading', 'true');
     await expect(page.locator('#empty')).toBeHidden();
     release(); gate = null;

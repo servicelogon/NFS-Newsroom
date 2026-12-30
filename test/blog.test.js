@@ -222,7 +222,7 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.equal(privacy.headers.get('cross-origin-resource-policy'), 'same-origin');
   assert.doesNotMatch(newsroom, /\sstyle="|<style[\s>]/);
   assert.match(newsroom, /data-topic-color="#3b82f6"/);
-  assert.match(newsroom, /<noscript>/);
+  assert.doesNotMatch(newsroom, /Enable JavaScript to browse live news/);
   const privacyHtml = await privacy.text();
   assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
   assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
@@ -607,6 +607,21 @@ test('copyableCode frontmatter defaults to false and opts in on postPage; blogPa
   assert.doesNotMatch(home, /class="footer-nav"[\s\S]*\/blog\/feed\.xml/);
 });
 
+test('asset versioning leaves title and description text unchanged', async t => {
+  const dir = await directory(t);
+  await writeFile(join(dir, 'asset-text.md'), source('/assets/site.js', '2026-09-14', 'description: /assets/site.css\n'));
+  const server = createAppServer({ postsDirectory: dir, siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const html = await (await fetch(`http://127.0.0.1:${server.address().port}/blog/asset-text`)).text();
+  assert.match(html, /<h1>\/assets\/site\.js<\/h1>/);
+  assert.match(html, /name="description" content="\/assets\/site\.css"/);
+  assert.match(html, /property="og:description" content="\/assets\/site\.css"/);
+  assert.match(html, /"headline":"\/assets\/site\.js"/);
+  assert.match(html, /"description":"\/assets\/site\.css"/);
+  assert.match(html, /"logo":\{"@type":"ImageObject","url":"https:\/\/nfs\.example\/assets\/new-frontier-security-logo\.png\?v=[a-f0-9]{12}"\}/);
+});
+
 test('blog lists send sized copies, and an image without copies falls back to the original', () => {
   const post = (slug, date, image) => parsePost(`---\ntitle: ${slug}\ndescription: d\ndate: ${date}\nimage: ${image}\n---\nBody`, slug);
   const html = blogPage([
@@ -631,7 +646,8 @@ test('stylesheets map tag and topic color data attributes onto the existing cust
     assert.match(css, new RegExp(`\\[data-tag-color="${hex}"\\][^}]*--tag-color:${hex}`));
     assert.match(css, new RegExp(`\\[data-topic-color="${hex}"\\][^}]*--topic-color:${hex}`));
   }
-  assert.match(newsroomCss, /@media\s*\(scripting:\s*none\)\s*\{[^}]*#coverage-pulse[^}]*#feed[^}]*display:\s*none/);
+  assert.match(newsroomCss, /@media\s*\(scripting:\s*none\)\s*\{[^}]*#coverage-pulse[^}]*display:\s*none/);
+  assert.doesNotMatch(newsroomCss, /@media\s*\(scripting:\s*none\)\s*\{[^}]*#feed[^}]*display:\s*none/);
 });
 
 test('security.txt is plain text with a contact URL and an expiry about a year out', async t => {

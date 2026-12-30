@@ -70,7 +70,7 @@ export function createArticleCard(story, { frontPage = false, lead = false, sour
   const article = document.createElement('article');
   article.className = `${frontPage ? 'front-page-story' : 'story'}${lead ? ' lead-story' : ' story-row'}`;
   article.dataset.articleId = story.id;
-  article.style.setProperty('--topic-color', topic.color);
+  article.dataset.topic = topic.id;
   if (isMessageCenterStory(story)) article.classList.add('message-center-story');
   const tag = document.createElement('button');
   tag.type = 'button';

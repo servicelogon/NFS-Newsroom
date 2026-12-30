@@ -11,7 +11,7 @@
     "test": "node --test test/*.test.js",
     "test:live": "node scripts/check-feeds.js",
     "check:categories": "node scripts/check-categories.js",
-    "test:ui": "node tests/ui.cjs && node tests/pages.cjs",
+    "test:ui": "node tests/ui.cjs && node tests/pages.cjs && node tests/newsroom-ssr-ui.cjs",
     "check:content": "node scripts/check-content.js",
     "images": "node scripts/build-images.js",
     "images:share": "node scripts/build-share-images.js"
