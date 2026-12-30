@@ -283,6 +283,8 @@ test('expanded IPv6 spellings share one image rate-limit bucket', async t => {
   });
   assert.equal((await hit('2001:db8::1')).status, 200);
   assert.equal((await hit('2001:db8:0:0:0:0:0:1')).status, 429);
+  assert.equal((await hit('2001:db8::1%eth0')).status, 429);
+  assert.equal((await hit('2001:db8::1%25eth0')).status, 429);
 });
 
 test('the image rate-limit map evicts the oldest client when it reaches the size cap', async t => {

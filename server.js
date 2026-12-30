@@ -60,6 +60,7 @@ function compressIpv6(groups) {
 function normalizeIp(value) {
   let text = String(value || '').trim();
   if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
+  text = text.replace(/%(?:25)?[0-9A-Za-z._-]+$/, '');
   const kind = isIP(text);
   if (kind === 4) return text;
   if (kind !== 6) return '';
