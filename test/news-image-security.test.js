@@ -346,6 +346,56 @@ test('benchmark and documentation address ranges are blocked', async () => {
   assert.equal(await blockedTarget('https://[2001:4860:4860::8888]/card.jpg'), false);
 });
 
+test('a trailing-dot host stays on the address already validated', async t => {
+  const original = dns.lookup.bind(dns);
+  const originalPromises = dnsPromises.lookup.bind(dnsPromises);
+  const seen = [];
+  dns.lookup = (host, options, callback) => {
+    if (typeof options === 'function') {
+      callback = options;
+      options = {};
+    }
+    seen.push(host);
+    if (host === 'rebind.test' || host === 'rebind.test.') {
+      if (options && typeof options === 'object' && options.all) return callback(null, [{ address: '1.1.1.1', family: 4 }]);
+      return callback(null, '1.1.1.1', 4);
+    }
+    return original(host, options, callback);
+  };
+  dnsPromises.lookup = async (host, options) => {
+    seen.push(host);
+    if (host === 'rebind.test' || host === 'rebind.test.') {
+      if (options && typeof options === 'object' && options.all) return [{ address: '8.8.8.8', family: 4 }];
+      return { address: '8.8.8.8', family: 4 };
+    }
+    return originalPromises(host, options);
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    dns.lookup = original;
+    dnsPromises.lookup = originalPromises;
+    syncBuiltinESMExports();
+  });
+  await withPinnedDns(async () => {
+    assert.equal(await blockedTarget('http://rebind.test./story'), false);
+    try {
+      const response = await pinnedFetch('http://rebind.test./story', {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(2500),
+      });
+      const server = response.headers.get('server');
+      await response.body?.cancel();
+      assert.notEqual(server, 'cloudflare', `connected to the second lookup: ${response.status} ${server}`);
+      assert.fail(`expected the validated address 8.8.8.8 to be unreachable, got ${response.status}`);
+    } catch (error) {
+      if (error?.code === 'ERR_ASSERTION') throw error;
+      const detail = String(error.cause?.code || error.code || error.name || error.message);
+      assert.match(detail, /TimeoutError|ABORT_ERR|UND_ERR_CONNECT_TIMEOUT|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|AbortError|^23$/);
+    }
+  });
+  assert.deepEqual(seen, ['rebind.test']);
+});
+
 test('a later public DNS answer cannot replace the address already validated', async t => {
   const restore = patchLookup('rebind.test', ['8.8.8.8', '1.1.1.1']);
   t.after(restore);

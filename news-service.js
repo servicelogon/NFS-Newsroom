@@ -229,12 +229,13 @@ function pinnedLookup(hostname, options, callback) {
     if (options && typeof options === 'object' && options.all) return callback(null, records);
     callback(null, records[0].address, records[0].family);
   };
-  const host = hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+  let host = hostname.toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
   if (isIP(host)) {
     const family = isIP(host);
     return finish(null, [{ address: host, family }]);
   }
-  const cached = pinnedRecords.getStore()?.get(host.toLowerCase());
+  const cached = pinnedRecords.getStore()?.get(host);
   if (cached) return finish(null, cached);
   dnsLookup(host, { all: true, verbatim: true }, (error, records) => {
     if (error) return callback(error);
