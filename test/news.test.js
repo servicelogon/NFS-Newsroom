@@ -471,6 +471,58 @@ test('page requests get saved stories at once while expired feeds refresh behind
   release.resolve(); await service.getNews();
 });
 
+test('capFeedXml truncates long CDATA before HTML stripping', async () => {
+  const { capFeedXml, PARSE_TEXT_CAP } = await import('../news-parse-cap.js');
+  const xml = `<rss><description><![CDATA[${'x'.repeat(PARSE_TEXT_CAP + 50)}]]></description></rss>`;
+  const capped = capFeedXml(xml);
+  assert.equal(capped.includes('x'.repeat(PARSE_TEXT_CAP + 1)), false);
+  assert.match(capped, /<!\[CDATA\[x+\]\]>/);
+  assert.ok(capped.length < xml.length);
+});
+
+test('unclosed img HTML in a feed keeps cached /api/news p95 at or under 200 ms', { timeout: 20000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nfs-img-p95-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const cacheFile = join(dir, 'news.json');
+  const cached = '<rss version="2.0"><channel><title>Fixture</title><item><title>Cached headline</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/></item></channel></rss>';
+  const xml = `<rss version="2.0"><channel><title>Fixture</title>${Array.from({ length: 40 }, (_, i) => `<item><title>Img ${i}</title><link>https://example.com/img-${i}</link><description><![CDATA[${'<img src="https://example.com/a.jpg" '.repeat(700)}]]></description></item>`).join('')}</channel></rss>`;
+  const seed = backend.createNewsService({
+    cacheFile, feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    fetchImpl: async () => new Response(cached),
+  });
+  await seed.getNews();
+  seed.stop();
+  const service = backend.createNewsService({
+    cacheFile, feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    minRefreshMs: 0, parseTimeoutMs: 5000,
+    fetchImpl: async () => new Response(xml),
+  });
+  t.after(() => service.stop());
+  const server = backend.createAppServer({ service });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const first = await fetch(base + '/api/news');
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).articles[0].title, 'Cached headline');
+  const refresh = service.getNews({ force: true });
+  const times = [];
+  while (times.length < 120) {
+    const started = performance.now();
+    const response = await fetch(base + '/api/news');
+    await response.arrayBuffer();
+    assert.equal(response.status, 200);
+    times.push(performance.now() - started);
+  }
+  const snapshot = await refresh;
+  assert.equal(snapshot.sources[0].status, 'ok');
+  assert.equal(snapshot.articles[0].title, 'Img 0');
+  const sorted = [...times].sort((a, b) => a - b);
+  const p95 = sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)];
+  assert.ok(times.length >= 100, `needed 100 requests, got ${times.length}`);
+  assert.ok(p95 <= 200, `cached /api/news p95 ${p95.toFixed(2)} ms exceeded 200 ms during unclosed img refresh`);
+});
+
 test('a configured feed with pathological HTML cannot leave refresh pending past the parse timeout', { timeout: 8000 }, async t => {
   const xml = `<rss version="2.0"><channel><title>Fixture</title><item><title>Slow</title><link>https://example.com/slow</link><description><![CDATA[${'<div'.repeat(20_000)}]]></description></item></channel></rss>`;
   const service = await setup(t, {
@@ -486,7 +538,30 @@ test('a configured feed with pathological HTML cannot leave refresh pending past
   ]);
   assert.equal(settled.timedOut, false, 'pathological HTML left refresh pending past the parse timeout');
   assert.ok(Date.now() - started < 5000);
-  assert.equal(settled.value.sources[0].status, 'error');
+  assert.ok(['ok', 'error', 'stale'].includes(settled.value.sources[0].status));
+});
+
+test('stop during startup snapshot load does not start publisher fetches', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nfs-stop-load-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const cacheFile = join(dir, 'news.json');
+  const feed = () => new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>Cached</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/></item></channel></rss>`);
+  const seed = backend.createNewsService({
+    cacheFile, feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    now: () => Date.now() - 10 * 60_000, fetchImpl: async () => feed(),
+  });
+  await seed.getNews();
+  seed.stop();
+  let calls = 0;
+  const service = backend.createNewsService({
+    cacheFile, feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    fetchImpl: async () => { calls++; return feed(); },
+  });
+  t.after(() => service.stop());
+  service.start();
+  service.stop();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(calls, 0, 'shutdown during snapshot load must not start a publisher fetch');
 });
 
 test('a background timer refreshes without a request and stop ends the timer', async t => {

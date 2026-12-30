@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { capFeedXml } from './news-parse-cap.js';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage, sortTime } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
@@ -17,7 +18,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 
 // Strip markup so classification and summaries never see raw HTML from a feed.
 function text(value = '') {
-  return String(value).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+  return String(value).slice(0, 8_000).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 
@@ -64,7 +65,7 @@ function mediaCandidate(node) {
 }
 
 function htmlImage(html) {
-  for (const match of String(html || '').matchAll(/<img\b[^>]*>/gi)) {
+  for (const match of String(html || '').slice(0, 8_000).matchAll(/<img\b[^>]*>/gi)) {
     const tag = match[0];
     if (/\b(?:width|height)=["']1["']|spacer|pixel|tracking|badge/i.test(tag)) continue;
     const src = tag.match(/\bsrc=["']([^"']+)["']/i);
@@ -385,7 +386,8 @@ async function fetchFeed(url, fetchImpl, timeoutMs, maxBytes, refreshSignal, par
         chunks.push(Buffer.from(value));
       }
     } finally { reader.releaseLock(); }
-    const xml = Buffer.concat(chunks).toString('utf8');
+    const xml = capFeedXml(Buffer.concat(chunks).toString('utf8'));
+    await yieldLoop();
     return await parseFeedXml(xml, parseWorkerUrl, parseTimeoutMs);
   } finally { clearTimeout(timer); }
 }
@@ -420,7 +422,7 @@ async function writeAtomic(file, contents) {
 
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
 export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8, parseTimeoutMs = 5_000, parseWorkerUrl = new URL('./news-parse-worker.js', import.meta.url) } = {}) {
-  let cache = null, inflight = null, loading = null, pathsReady = false, timer = null, looping = false, refreshAbort = null;
+  let cache = null, inflight = null, loading = null, pathsReady = false, timer = null, looping = false, stopped = false, refreshAbort = null;
   let resolvedCacheFile = cacheFile || null;
   let resolvedArchiveFile = archiveFile || (cacheFile ? join(dirname(cacheFile), 'news-archive.json') : null);
   const archive = createNewsArchive({ archiveFile: resolvedArchiveFile, cleanUrl, now });
@@ -473,11 +475,16 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
     return loading;
   }
   async function refresh(force = false) {
-    await loadSaved();
-    if (cache && now() - cache.checkedAt >= 0 && now() - cache.checkedAt < (force ? minRefreshMs : ttlMs)) return snapshot(cache);
-    let successes = 0;
     const controller = new AbortController();
     refreshAbort = controller;
+    try {
+    await loadSaved();
+    if (stopped || controller.signal.aborted) {
+      if (cache) return snapshot(cache);
+      throw controller.signal.reason || new Error('Newsroom refresh stopped');
+    }
+    if (cache && now() - cache.checkedAt >= 0 && now() - cache.checkedAt < (force ? minRefreshMs : ttlMs)) return snapshot(cache);
+    let successes = 0;
     const timer = setTimeout(() => controller.abort(new Error('Refresh deadline exceeded')), totalTimeoutMs);
     const batches = new Array(feeds.length);
     let next = 0;
@@ -567,8 +574,10 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
       catch (err) { console.warn(`Newsroom cache write failed: ${err.message}`); }
     }
     snapshots.delete(cache);
-    if (refreshAbort === controller) refreshAbort = null;
     return snapshot(cache);
+    } finally {
+      if (refreshAbort === controller) refreshAbort = null;
+    }
   }
   // One refresh at a time; overlapping callers share the same promise.
   function refreshOnce(force) {
@@ -605,6 +614,7 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
       loop();
     },
     stop() {
+      stopped = true;
       looping = false;
       if (timer != null) {
         clearTimeout(timer);
