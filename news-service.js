@@ -17,7 +17,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 
 // Strip markup so classification and summaries never see raw HTML from a feed.
 function text(value = '') {
-  return String(value).slice(0, 8_000).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+  return String(value).slice(0, 2_000).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 
@@ -288,7 +288,9 @@ async function readHead(response, maxBytes) {
 async function fetchArticleImage(pageUrl, fetchImpl, timeoutMs, budgetSignal) {
   let current = pageUrl;
   for (let hop = 0; hop < 4; hop++) {
+    if (budgetSignal.aborted) return null;
     if (await blockedTarget(current)) return '';
+    if (budgetSignal.aborted) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error('Article request timed out')), timeoutMs);
     try {
@@ -328,6 +330,7 @@ async function discoverImages(items, { fetchImpl, timeoutMs, budgetMs, concurren
     await Promise.all(Array.from({ length: Math.min(items.length, Math.max(1, Math.floor(concurrency))) }, async () => {
       while (next < items.length && !budgetSignal.aborted) {
         const item = items[next++];
+        if (budgetSignal.aborted) break;
         const image = await fetchArticleImage(item.url, fetchImpl, timeoutMs, budgetSignal);
         if (image === null) continue;
         found.set(item.url, image);
