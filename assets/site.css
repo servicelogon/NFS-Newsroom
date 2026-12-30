@@ -236,7 +236,7 @@
 .prose code.language-bash .hljs-attr,
 .prose code.language-sh .hljs-attr,
 .prose code.language-shell .hljs-attr,
-.prose code.language-console .hljs-attr { color: var(--code-parameter); }
+.prose code.language-console .hljs-attr { color: var(--code-fg); }
 
 /* functions / cmdlets */
 .prose .hljs-built_in, .prose .hljs-title, .prose .hljs-title.function_,
