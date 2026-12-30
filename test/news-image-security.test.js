@@ -232,12 +232,80 @@ test('news card images are rate limited per client address and ignore spoofed fo
   const statuses = [];
   for (const article of articles) {
     const response = await fetch(`${base}/api/news-image?src=${encodeURIComponent(article.imageUrl)}&w=296`, {
-      headers: { 'x-forwarded-for': `203.0.113.${statuses.length + 1}` },
+      headers: { 'x-forwarded-for': `198.51.100.${statuses.length + 1}, 203.0.113.10` },
     });
     statuses.push(response.status);
   }
   assert.deepEqual(statuses.slice(0, 3), [200, 200, 200]);
   assert.ok(statuses.slice(3).every(status => status === 429), statuses.join(','));
+});
+
+test('two real clients in X-Forwarded-For get distinct image rate-limit buckets', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/two-clients.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 2 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: { 'x-forwarded-for': forwarded },
+  });
+  assert.equal((await hit('198.51.100.1, 203.0.113.20')).status, 200);
+  assert.equal((await hit('198.51.100.2, 203.0.113.20')).status, 200);
+  assert.equal((await hit('198.51.100.3, 203.0.113.20')).status, 429);
+  assert.equal((await hit('198.51.100.4, 203.0.113.21')).status, 200);
+  assert.equal((await hit('::ffff:203.0.113.20')).status, 429);
+  assert.equal((await hit('::ffff:cb00:7114')).status, 429);
+});
+
+test('a missing or garbage X-Forwarded-For falls back to the socket address', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/fallback.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 2 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = headers => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, { headers });
+  assert.equal((await hit({})).status, 200);
+  assert.equal((await hit({ 'x-forwarded-for': 'not-an-ip' })).status, 200);
+  assert.equal((await hit({ 'x-forwarded-for': '' })).status, 429);
+  assert.equal((await hit({ 'x-forwarded-for': '203.0.113.30' })).status, 200);
+});
+
+test('a short X-Forwarded-For chain falls back when trusted hops are not all present', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/short-chain.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 1, trustedHops: 2 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: forwarded ? { 'x-forwarded-for': forwarded } : {},
+  });
+  assert.equal((await hit('203.0.113.40')).status, 200);
+  assert.equal((await hit()).status, 429);
+  assert.equal((await hit('198.51.100.9, 203.0.113.41')).status, 200);
+});
+
+test('the image rate-limit map evicts the oldest client when it reaches the size cap', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/evict.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 1, maxEntries: 2 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = ip => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: { 'x-forwarded-for': ip },
+  });
+  assert.equal((await hit('203.0.113.50')).status, 200);
+  assert.equal((await hit('203.0.113.50')).status, 429);
+  assert.equal((await hit('203.0.113.51')).status, 200);
+  assert.equal((await hit('203.0.113.52')).status, 200);
+  assert.equal((await hit('203.0.113.50')).status, 200);
 });
 
 test('the default image rate limit allows five uncached newsroom pages from one address', async t => {
@@ -304,6 +372,16 @@ test('catalog SVG card images stay rasterized and oversized SVG is rejected', as
   assert.equal(good.status, 200);
   assert.equal(good.headers.get('content-type'), 'image/webp');
   assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://8.8.8.8/huge.svg')}&w=296`)).status, 404);
+});
+
+test('an SVG with no width, height, or viewBox is rejected', async t => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1025" height="1025" fill="#0B73D5"/></svg>');
+  const src = 'https://8.8.8.8/nodims.svg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    fetchImpl: async () => new Response(svg, { headers: { 'content-type': 'image/svg+xml' } }),
+  });
+  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`)).status, 404);
 });
 
 test('publisher images above the catalog pixel cap are rejected', async t => {

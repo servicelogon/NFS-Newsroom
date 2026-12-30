@@ -123,7 +123,7 @@ function svgTooLarge(buffer) {
   const viewBox = tag.match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().split(/[\s,]+/).map(Number);
   if (width === Number.POSITIVE_INFINITY || height === Number.POSITIVE_INFINITY) return true;
   const edges = [width, height, viewBox?.[2], viewBox?.[3]].filter(value => Number.isFinite(value) && value > 0);
-  if (!edges.length) return false;
+  if (!edges.length) return true;
   return edges.some(edge => edge > MAX_SVG_EDGE) || ((width || viewBox?.[2] || 0) * (height || viewBox?.[3] || 0) > MAX_PIXELS);
 }
 

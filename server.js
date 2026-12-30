@@ -1,5 +1,6 @@
 // Site routes; feed ingestion, API selection, assets, and responses are separate modules.
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -20,14 +21,51 @@ const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf
 const NEWSROOM_DESCRIPTION = 'A considered view of cloud and identity security news, linked to the original reporting.';
 
 // HTTP handler: GET/HEAD only. Routes are an allow-list — unknown paths 404.
-function clientAddress(req) {
-  return String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '') || 'unknown';
+function normalizeIp(value) {
+  let text = String(value || '').trim();
+  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
+  const mapped = text.match(/^::ffff:(.+)$/i);
+  if (mapped) {
+    if (isIP(mapped[1]) === 4) text = mapped[1];
+    else {
+      const hex = mapped[1].match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+      if (hex) {
+        const hi = Number.parseInt(hex[1], 16);
+        const lo = Number.parseInt(hex[2], 16);
+        text = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+      }
+    }
+  }
+  const kind = isIP(text);
+  if (kind === 4) return text;
+  if (kind === 6) return text.toLowerCase();
+  return '';
 }
 
-function createImageRateLimit({ windowMs = 60_000, max = 1200 } = {}) {
+function trustedHopCount(value) {
+  const hops = Number(value ?? process.env.NEWS_IMAGE_TRUSTED_HOPS ?? 1);
+  return Number.isInteger(hops) && hops >= 1 && hops <= 8 ? hops : 1;
+}
+
+function clientAddress(req, trustedHops) {
+  const fallback = normalizeIp(req.socket?.remoteAddress) || 'unknown';
+  const header = req.headers['x-forwarded-for'];
+  if (typeof header !== 'string' || !header.trim()) return fallback;
+  const parts = header.split(',').map(part => normalizeIp(part));
+  if (parts.length < trustedHops || parts.some(part => !part)) return fallback;
+  return parts[parts.length - trustedHops];
+}
+
+function createImageRateLimit({ windowMs = 60_000, max = 1200, maxEntries = 4096 } = {}) {
   const hits = new Map();
   return address => {
     const now = Date.now();
+    if (!hits.has(address) && hits.size >= maxEntries) {
+      for (const [key, stamps] of hits) {
+        if (!stamps.length || now - stamps[stamps.length - 1] >= windowMs) hits.delete(key);
+      }
+      while (!hits.has(address) && hits.size >= maxEntries) hits.delete(hits.keys().next().value);
+    }
     const recent = (hits.get(address) || []).filter(stamp => now - stamp < windowMs);
     if (recent.length >= max) {
       hits.set(address, recent);
@@ -43,6 +81,7 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
   const origin = normalizeOrigin(siteOrigin);
   const respond = createResponseSender(versionedHtml);
   const images = createNewsImageProxy({ fetchImpl });
+  const trustedHops = trustedHopCount(imageRateLimit?.trustedHops);
   const allowImageRequest = createImageRateLimit(imageRateLimit);
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -88,7 +127,7 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         let query;
         try { query = newsImageQuery(url.searchParams); }
         catch (error) { return await send(400, error.message); }
-        if (!allowImageRequest(clientAddress(req))) return await send(429, 'Too many requests');
+        if (!allowImageRequest(clientAddress(req, trustedHops))) return await send(429, 'Too many requests');
         const snapshot = await service.getNews({ background: true });
         const image = await images.get({ ...query, allowed: newsImageAllowList(snapshot) });
         if (image === BUSY) return await send(503, 'Busy');
