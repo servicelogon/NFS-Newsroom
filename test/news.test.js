@@ -48,6 +48,19 @@ test('upstream failures, malformed XML, size limits, timeout and redirects are b
     assert.ok(result.sources.every(s => s.status === 'error' && s.error), mode);
   }
 });
+test('a failed feed fetch logs a warning without the feed URL', async t => {
+  const warnings = [];
+  const original = console.warn;
+  console.warn = message => warnings.push(String(message));
+  t.after(() => { console.warn = original; });
+  const service = await setup(t, {
+    feeds: [{ name: 'Broken Wire', url: 'https://example.com/secret-feed.xml?token=abc' }],
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  await service.getNews();
+  assert.ok(warnings.some(line => /Broken Wire/.test(line) && /offline/.test(line)));
+  assert.equal(warnings.some(line => /secret-feed|token=abc|https:\/\/example\.com/.test(line)), false);
+});
 test('a feed may raise its own size limit without raising the default', async t => {
   const body = fixture + ' '.repeat(1000);
   const service = await setup(t, { maxBytes: fixture.length + 10, feeds: [
@@ -87,8 +100,7 @@ test('HTTP serves app and API only, rejects arbitrary files and user feed URLs',
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<!doctype html>/i);
   const logo = await fetch(`${base}/assets/newsroom-logo.png`);
-  assert.equal(logo.status, 200);
-  assert.match(logo.headers.get('content-type'), /image\/png/);
+  assert.equal(logo.status, 404);
   const mmc = await fetch(`${base}/assets/mmc-logo.webp`);
   assert.equal(mmc.status, 200);
   assert.match(mmc.headers.get('content-type'), /image\/webp/);
@@ -302,10 +314,10 @@ test('Message Center stories keep the MMC logo and do not fetch article screensh
 test('article pages fill in og:image when the feed has no picture, and a miss is remembered', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'beacon-og-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Security</title><item><title>Bare story</title><link>https://example.com/bare</link><description>No picture in the feed</description></item><item><title>Logo only</title><link>https://example.com/logo-story</link><description>Brand mark</description></item><item><title>Local</title><link>http://127.0.0.1/admin</link><description>Do not fetch</description></item></channel></rss>`;
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Security</title><item><title>Bare story</title><link>https://8.8.8.8/bare</link><description>No picture in the feed</description></item><item><title>Logo only</title><link>https://8.8.8.8/logo-story</link><description>Brand mark</description></item><item><title>Local</title><link>http://127.0.0.1/admin</link><description>Do not fetch</description></item></channel></rss>`;
   const pages = {
-    'https://example.com/bare': '<html><head><meta property="og:image" content="https://cdn.example.com/story.jpg?utm_source=rss"></head><body></body></html>',
-    'https://example.com/logo-story': '<html><head><meta property="og:image" content="https://example.com/logo.webp"><meta name="twitter:image" content="https://cdn.example.com/real.jpg"></head></html>',
+    'https://8.8.8.8/bare': '<html><head><meta property="og:image" content="https://cdn.example.com/story.jpg?utm_source=rss"></head><body></body></html>',
+    'https://8.8.8.8/logo-story': '<html><head><meta property="og:image" content="https://example.com/logo.webp"><meta name="twitter:image" content="https://cdn.example.com/real.jpg"></head></html>',
   };
   const seen = [];
   let time = Date.now();
@@ -323,14 +335,14 @@ test('article pages fill in og:image when the feed has no picture, and a miss is
   });
   const first = await service.getNews();
   const byUrl = new Map(first.articles.map(item => [item.url, item]));
-  assert.equal(byUrl.get('https://example.com/bare').imageUrl, 'https://cdn.example.com/story.jpg');
-  assert.equal(byUrl.get('https://example.com/logo-story').imageUrl, 'https://cdn.example.com/real.jpg');
+  assert.equal(byUrl.get('https://8.8.8.8/bare').imageUrl, 'https://cdn.example.com/story.jpg');
+  assert.equal(byUrl.get('https://8.8.8.8/logo-story').imageUrl, 'https://cdn.example.com/real.jpg');
   assert.equal(byUrl.get('http://127.0.0.1/admin').imageUrl, undefined);
   assert.equal(seen.some(href => href.includes('127.0.0.1')), false);
-  const pageCalls = seen.filter(href => href.includes('example.com/') && !href.endsWith('/rss')).length;
+  const pageCalls = seen.filter(href => href.includes('8.8.8.8/') && !href.endsWith('/rss')).length;
   time += 11;
   await service.getNews();
-  assert.equal(seen.filter(href => href.includes('example.com/') && !href.endsWith('/rss')).length, pageCalls);
+  assert.equal(seen.filter(href => href.includes('8.8.8.8/') && !href.endsWith('/rss')).length, pageCalls);
 });
 
 test('image lookup fills the front page and the first page without crawling the rest of the catalog', async t => {
@@ -338,8 +350,8 @@ test('image lookup fills the front page and the first page without crawling the 
   t.after(() => rm(dir, { recursive: true, force: true }));
   const day = 24 * 60 * 60 * 1000;
   const item = (title, url, ageDays) => `<item><title>${title}</title><link>${url}</link><pubDate>${new Date(Date.now() - ageDays * day).toUTCString()}</pubDate><description>No picture in the feed</description></item>`;
-  const archive = Array.from({ length: 45 }, (_, index) => item(`Weekly roundup ${index}`, `https://example.com/old-${index}`, index + 2));
-  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Security</title>${archive.join('')}${item('Kubernetes cloud posture issue', 'https://example.com/lead', 0)}</channel></rss>`;
+  const archive = Array.from({ length: 45 }, (_, index) => item(`Weekly roundup ${index}`, `https://8.8.8.8/old-${index}`, index + 2));
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Security</title>${archive.join('')}${item('Kubernetes cloud posture issue', 'https://8.8.8.8/lead', 0)}</channel></rss>`;
   const seen = [];
   const service = backend.createNewsService({
     cacheFile: join(dir, 'news.json'),
@@ -357,17 +369,17 @@ test('image lookup fills the front page and the first page without crawling the 
     service.getNews(),
     new Promise((_, reject) => setTimeout(() => reject(new Error('image crawl held the refresh')), 3_000)),
   ]);
-  const lead = result.articles.find(article => article.url === 'https://example.com/lead');
+  const lead = result.articles.find(article => article.url === 'https://8.8.8.8/lead');
   assert.equal(lead.imageUrl, 'https://cdn.example.com/story.jpg');
-  assert.equal(seen.includes('https://example.com/lead'), true);
-  assert.equal(seen.includes('https://example.com/old-0'), true);
-  assert.equal(seen.includes('https://example.com/old-44'), false);
+  assert.equal(seen.includes('https://8.8.8.8/lead'), true);
+  assert.equal(seen.includes('https://8.8.8.8/old-0'), true);
+  assert.equal(seen.includes('https://8.8.8.8/old-44'), false);
 });
 
 test('a slow article page cannot hold image lookup past its budget', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'beacon-image-budget-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Security</title><item><title>Kubernetes cloud posture issue</title><link>https://example.com/lead</link><description>AWS storage bucket exposure</description></item></channel></rss>`;
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Security</title><item><title>Kubernetes cloud posture issue</title><link>https://8.8.8.8/lead</link><description>AWS storage bucket exposure</description></item></channel></rss>`;
   const service = backend.createNewsService({
     cacheFile: join(dir, 'news.json'),
     feeds: [{ name: 'Pages', url: 'https://example.com/rss' }],

@@ -23,6 +23,27 @@ try {
 
 export const hasSizedCopies = src => IMAGES.has(src);
 
+export function shareImage(src) {
+  if (typeof src !== 'string' || !src) return null;
+  if (/^https?:\/\//i.test(src)) return { path: src, type: null, length: null };
+  const entry = IMAGES.get(src);
+  if (entry?.sizes?.length) {
+    const width = Math.max(...entry.sizes);
+    const base = src.slice('/assets/blog/'.length).replace(/\.[a-z]+$/, '');
+    const path = `/assets/blog/sized/${base}-${width}.webp`;
+    try {
+      const body = readFileSync(join(ROOT, path.slice(1)));
+      return { path, type: 'image/webp', length: body.length };
+    } catch {}
+  }
+  try {
+    const body = readFileSync(join(ROOT, src.slice(1)));
+    return { path: src, type: src.endsWith('.webp') ? 'image/webp' : 'image/jpeg', length: body.length };
+  } catch {
+    return { path: src, type: null, length: null };
+  }
+}
+
 // Attributes for one <img>: [name, value] pairs, or none for an unknown image.
 export function imageAttributes(src, sizes) {
   const entry = IMAGES.get(src);

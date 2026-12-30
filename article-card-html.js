@@ -2,6 +2,7 @@
 import { TOPIC_BY_ID, isMessageCenterStory, MESSAGE_CENTER_IMAGE } from './assets/news-topics.js';
 import { primarySpecificSector } from './assets/news-sectors.js';
 import { formatTimestamp } from './assets/dates.js';
+import { cardImage } from './assets/article-card.js';
 import { escapeHtml } from './blog.js';
 
 const safeUrl = value => {
@@ -38,8 +39,9 @@ export function articleCardHtml(story, { lead = false, source = {} } = {}) {
   const specificSector = primarySpecificSector(story);
   const imageUrl = isMessageCenterStory(story) ? MESSAGE_CENTER_IMAGE : safeUrl(story.imageUrl);
   const classes = `story${lead ? ' lead-story' : ' story-row'}${isMessageCenterStory(story) ? ' message-center-story' : ''}`;
-  const media = imageUrl
-    ? `<div class="story-media"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(title)}" loading="${lead ? 'eager' : 'lazy'}" decoding="async"${lead ? ' fetchpriority="high"' : ''} referrerpolicy="no-referrer"></div>`
+  const card = imageUrl ? cardImage(imageUrl, lead) : null;
+  const media = card
+    ? `<div class="story-media"><img src="${escapeHtml(card.src)}" alt="${escapeHtml(title)}" width="${card.width}" height="${card.height}" loading="${lead ? 'eager' : 'lazy'}" decoding="async"${lead ? ' fetchpriority="high"' : ''} referrerpolicy="no-referrer"></div>`
     : '';
   const sector = specificSector
     ? `<button type="button" class="story-sector story-filter-chip" data-filter-sector="${escapeHtml(specificSector.id)}" aria-label="${escapeHtml(`Filter by ${specificSector.name}`)}">${escapeHtml(specificSector.name)}</button>`

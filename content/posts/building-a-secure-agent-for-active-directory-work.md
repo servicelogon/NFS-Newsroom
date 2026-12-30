@@ -12,7 +12,7 @@ tags:
 draft: false
 copyableCode: true
 ---
-### What We Are Doing
+## What We Are Doing
 
 Combining the most advanced tech we have with a 26 year old directory system (with lots of guardrails). 
 As an example, we'll be building an autonomous agent to manage and clean up non-destructive attributes in Active Directory. 
@@ -20,13 +20,13 @@ As an example, we'll be building an autonomous agent to manage and clean up non-
 >[!note] NOTE
 >This looks like a LOT of work to set up an agent for tasks. However, the majority of this is just creating guardrails and security controls around the agent so we can ease worries around letting it do the work we assign. Once it is built, it is fairly easy to replicate.
 
-### Why We Are Doing This
+## Why We Are Doing This
 
 Most modern IAM programs will have robust HR software or solutions that help align these attributes and keep their AD environment clean and manageable. However, many, many organizations still have legacy systems or manual processes that can cause clutter or incorrect attributes to be set or missed for users. This helps to fix that. 
 
 **This is also just a proof of concept and baseline for how an autonomous AI agent can be securely implemented to help manage tasks.** While this is focused in the Identity space, the applications for this type of agent extend well beyond what we are implementing here. 
 
-### Agent Overview
+## Agent Overview
 
 This is a Claude Code agent running under a controlled gMSA to manage non-destructive properties in Active Directory. Claude reads an HR export, looks up the matching people in Active Directory, fixes the fields that differ, and writes a report. 
 
@@ -380,7 +380,7 @@ Never paste the key into chat, tickets, or the instructions file.
 
 If an OAuth token is being used to sign in instead of an API key, use the following: 
 
-#### 1. Create the token on your own PC
+### 1. Create the token on your own PC
 
 Do this on your workstation, not the server. Sign-in tends to fail on servers with restricted internet access.
 
@@ -393,7 +393,7 @@ irm https://claude.ai/install.ps1 | iex
 
 A browser tab opens. Check you're signed in to the paid Claude account the agent should run under, then click **Authorize**. If the browser shows a code, paste it into the PowerShell window by right-clicking. The token then prints as one long line. Copy the whole line.
 
-#### 2. Save the token on the server
+### 2. Save the token on the server
 
 RDP to the server. Turn on clipboard sharing first if it's off: in Remote Desktop Connection, go to **Show Options > Local Resources** and tick **Clipboard**. Then paste the token into this hidden prompt:
 
@@ -433,7 +433,7 @@ The `-LogonType Password` part looks odd for an account with no known password, 
 
 **6.2 Register the sweep job.** Run the same block again with three changes: the prompt text `Run the sweep job.`, the task name `HR-AD-Sweep`, and a time at least an hour later, such as `7:45am`.
 
-#### OAuth Alternative: 
+### OAuth Alternative: 
 
 ```powershell
 $exe  = '"%USERPROFILE%\.local\bin\claude.exe"'

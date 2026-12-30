@@ -121,6 +121,20 @@ test('GET /newsroom keeps $& and $$ in a headline', async t => {
   assert.doesNotMatch(html, /skeleton-story/);
 });
 
+test('GET /newsroom cards use same-origin news image URLs', async t => {
+  const base = await withServer(t, {
+    getNews: async () => ({
+      articles: [{ ...story, imageUrl: 'https://cdn.example/lead.jpg' }],
+      sources: [{ name: 'Fixture Wire', status: 'ok' }],
+    }),
+  });
+  const html = await (await fetch(base + '/newsroom')).text();
+  assert.match(html, /src="\/api\/news-image\?src=https%3A%2F%2Fcdn\.example%2Flead\.jpg&amp;w=960"/);
+  assert.match(html, /width="960"/);
+  assert.match(html, /height="640"/);
+  assert.doesNotMatch(html, /src="https:\/\/cdn\.example\/lead\.jpg"/);
+});
+
 test('GET /newsroom cards use topic data attributes and no inline styles', async t => {
   const base = await withServer(t, {
     getNews: async () => ({
@@ -214,8 +228,8 @@ test('GET /newsroom leaves publisher URLs that contain /assets/ paths unchanged'
   });
   const html = await (await fetch(base + '/newsroom')).text();
   assert.match(html, /href="https:\/\/news\.example\/assets\/site\.js"/);
-  assert.match(html, /src="https:\/\/cdn\.example\/assets\/newsroom\.css"/);
+  assert.match(html, /src="\/api\/news-image\?src=https%3A%2F%2Fcdn\.example%2Fassets%2Fnewsroom\.css&amp;w=960"/);
   assert.doesNotMatch(html, /https:\/\/news\.example\/assets\/site\.js\?v=/);
-  assert.doesNotMatch(html, /https:\/\/cdn\.example\/assets\/newsroom\.css\?v=/);
+  assert.doesNotMatch(html, /cdn\.example\/assets\/newsroom\.css\?v=/);
   assert.match(html, /src="\/assets\/newsroom\.js\?v=[a-f0-9]{12}"/);
 });
