@@ -152,6 +152,7 @@ export function startNewsroomServer() {
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
     service.stop();
     server.close();
+    setTimeout(() => process.exit(0), 3000).unref();
   });
   return server;
 }

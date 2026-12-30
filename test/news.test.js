@@ -471,6 +471,24 @@ test('page requests get saved stories at once while expired feeds refresh behind
   release.resolve(); await service.getNews();
 });
 
+test('a configured feed with pathological HTML cannot leave refresh pending past the parse timeout', { timeout: 8000 }, async t => {
+  const xml = `<rss version="2.0"><channel><title>Fixture</title><item><title>Slow</title><link>https://example.com/slow</link><description><![CDATA[${'<div'.repeat(20_000)}]]></description></item></channel></rss>`;
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    parseTimeoutMs: 1500,
+    fetchImpl: async () => new Response(xml),
+  });
+  t.after(() => service.stop?.());
+  const started = Date.now();
+  const settled = await Promise.race([
+    service.getNews().then(value => ({ timedOut: false, value })),
+    new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 5000)),
+  ]);
+  assert.equal(settled.timedOut, false, 'pathological HTML left refresh pending past the parse timeout');
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(settled.value.sources[0].status, 'error');
+});
+
 test('a background timer refreshes without a request and stop ends the timer', async t => {
   let calls = 0, title = 'First';
   const feed = () => new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>${title}</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`);
