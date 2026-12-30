@@ -126,14 +126,18 @@ export function startNewsroomServer() {
   const port = Number(process.env.PORT || 3000);
   const service = createNewsService();
   const server = createAppServer({ service });
-  service.start();
   server.listen(port, '0.0.0.0', () => {
+    service.start();
     const activePort = server.address().port;
     const lan = localNetworkAddress();
     console.log('New Frontier Security: http://127.0.0.1:' + activePort);
     if (lan) console.log('Network preview: http://' + lan + ':' + activePort);
   });
-  server.on('error', err => { console.error(err.message); process.exitCode = 1; });
+  server.on('error', err => {
+    service.stop();
+    console.error(err.message);
+    process.exitCode = 1;
+  });
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
     service.stop();
     server.close();

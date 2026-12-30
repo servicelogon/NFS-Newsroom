@@ -1,11 +1,11 @@
 // Bounded feed ingestion and a persisted snapshot; HTTP paging lives in news-api.js.
-import Parser from 'rss-parser';
 import { createHash, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage, sortTime } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
@@ -14,15 +14,6 @@ import { externalNewsArticle } from './news-policy.js';
 import { createNewsArchive } from './news-archive.js';
 import { resolveNewsDataDir } from './news-data-dir.js';
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const parser = new Parser({
-  customFields: {
-    item: [
-      ['media:content', 'media:content', { keepArray: true }],
-      ['media:thumbnail', 'media:thumbnail', { keepArray: true }],
-      ['media:group', 'media:group', { keepArray: true }],
-    ],
-  },
-});
 
 // Strip markup so classification and summaries never see raw HTML from a feed.
 function text(value = '') {
@@ -84,6 +75,44 @@ function htmlImage(html) {
 }
 
 const IMAGE_META = ['og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image', 'twitter:image:src'];
+
+function yieldLoop() {
+  return new Promise(resolve => setImmediate(resolve));
+}
+
+let parseWorker = null;
+let parseSeq = 0;
+const pendingParses = new Map();
+
+function getParseWorker() {
+  if (parseWorker) return parseWorker;
+  parseWorker = new Worker(new URL('./news-parse-worker.js', import.meta.url));
+  parseWorker.on('message', ({ id, parsed, error }) => {
+    const pending = pendingParses.get(id);
+    if (!pending) return;
+    pendingParses.delete(id);
+    if (!pendingParses.size) parseWorker.unref();
+    if (error) pending.reject(new Error(error));
+    else pending.resolve(parsed);
+  });
+  parseWorker.on('error', err => {
+    for (const pending of pendingParses.values()) pending.reject(err);
+    pendingParses.clear();
+    parseWorker = null;
+  });
+  parseWorker.unref();
+  return parseWorker;
+}
+
+function parseFeedXml(xml) {
+  const worker = getParseWorker();
+  const id = ++parseSeq;
+  worker.ref();
+  return new Promise((resolve, reject) => {
+    pendingParses.set(id, { resolve, reject });
+    worker.postMessage({ id, xml });
+  });
+}
 
 function decodeEntities(value) {
   return String(value).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0*39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
@@ -299,7 +328,8 @@ async function fetchFeed(url, fetchImpl, timeoutMs, maxBytes, refreshSignal) {
         chunks.push(Buffer.from(value));
       }
     } finally { reader.releaseLock(); }
-    return await parser.parseString(Buffer.concat(chunks).toString('utf8'));
+    const xml = Buffer.concat(chunks).toString('utf8');
+    return await parseFeedXml(xml);
   } finally { clearTimeout(timer); }
 }
 
@@ -333,7 +363,7 @@ async function writeAtomic(file, contents) {
 
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
 export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
-  let cache = null, inflight = null, loading = null, pathsReady = false, timer = null, looping = false;
+  let cache = null, inflight = null, loading = null, pathsReady = false, timer = null, looping = false, refreshAbort = null;
   let resolvedCacheFile = cacheFile || null;
   let resolvedArchiveFile = archiveFile || (cacheFile ? join(dirname(cacheFile), 'news-archive.json') : null);
   const archive = createNewsArchive({ archiveFile: resolvedArchiveFile, cleanUrl, now });
@@ -390,6 +420,7 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
     if (cache && now() - cache.checkedAt >= 0 && now() - cache.checkedAt < (force ? minRefreshMs : ttlMs)) return snapshot(cache);
     let successes = 0;
     const controller = new AbortController();
+    refreshAbort = controller;
     const timer = setTimeout(() => controller.abort(new Error('Refresh deadline exceeded')), totalTimeoutMs);
     const batches = new Array(feeds.length);
     let next = 0;
@@ -398,7 +429,13 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
         controller.signal.throwIfAborted();
         const parsed = await fetchFeed(feed.url, fetchImpl, timeoutMs, feed.maxBytes || maxBytes, controller.signal);
         successes++;
-        return { feedUrl: feed.url, articles: parsed.items.map(item => article(item, feed.name, feed.category)).filter(Boolean), source: { name: feed.name, status: 'ok', checkedAt: new Date(now()).toISOString(), lastSuccessAt: new Date(now()).toISOString() } };
+        const articles = [];
+        for (const item of parsed.items) {
+          const mapped = article(item, feed.name, feed.category);
+          if (mapped) articles.push(mapped);
+          await yieldLoop();
+        }
+        return { feedUrl: feed.url, articles, source: { name: feed.name, status: 'ok', checkedAt: new Date(now()).toISOString(), lastSuccessAt: new Date(now()).toISOString() } };
       } catch (err) {
         // Keep the last good articles for this source rather than emptying the feed.
         const previous = cache?.batches.find(b => b.source.name === feed.name);
@@ -414,9 +451,13 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
         while (next < feeds.length) {
           const i = next++;
           batches[i] = await load(feeds[i]);
+          await yieldLoop();
         }
       }));
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      if (refreshAbort === controller) refreshAbort = null;
+    }
     const remembered = cache?.images && typeof cache.images === 'object' ? cache.images : {};
     const fromFeed = new Set();
     const pending = [];
@@ -424,6 +465,7 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
     for (const batch of batches) {
       if (batch?.source?.status !== 'ok') continue;
       for (const item of batch.articles) if (item?.url && item.imageUrl) fromFeed.add(item.url);
+      await yieldLoop();
     }
     for (const batch of batches) {
       if (batch?.source?.status !== 'ok') continue;
@@ -442,8 +484,10 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
         queued.add(item.url);
         pending.push(item);
       }
+      await yieldLoop();
     }
     // Feeds stay inside their deadline. Only the stories this page can show are looked up, and a miss is remembered.
+    await yieldLoop();
     const discovered = await discoverImages(imageLookupTargets(pending, batches, now()), { fetchImpl, timeoutMs: Math.min(timeoutMs, 6_000), budgetMs: imageBudgetMs, concurrency: imageConcurrency });
     const images = {};
     for (const batch of batches) {
@@ -456,6 +500,8 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
       }
     }
     cache = { version: 1, checkedAt: now(), updatedAt: successes ? new Date(now()).toISOString() : cache?.updatedAt || null, batches, images };
+    snapshot(cache);
+    await yieldLoop();
     const liveArticles = [];
     for (const batch of batches) for (const item of batch?.articles || []) if (item?.url) liveArticles.push(item);
     await archive.remember(liveArticles);
@@ -506,6 +552,7 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
         clearTimeout(timer);
         timer = null;
       }
+      refreshAbort?.abort(new Error('Newsroom refresh stopped'));
     },
   };
 }

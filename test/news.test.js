@@ -5,6 +5,9 @@ import { IMAGE_LOOKUP_BUDGET_MS } from '../news-service.js';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 const backend = await import('../server.js').catch(() => ({})); // empty object so later asserts fail clearly if import breaks
 test('disk TTL cache coalesces refreshes and preserves stale data with errors', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'beacon-cache-'));
@@ -60,6 +63,29 @@ test('a feed may raise its own size limit without raising the default', async t 
   const raised = backend.FEEDS.filter(feed => feed.maxBytes).map(feed => feed.name);
   assert.deepEqual(raised, ['CISA Advisories']);
 });
+test('a listen failure exits instead of leaving the refresh timer running', async t => {
+  const blocker = createServer();
+  await new Promise((resolve, reject) => {
+    blocker.once('error', reject);
+    blocker.listen(0, '0.0.0.0', resolve);
+  });
+  t.after(() => new Promise(resolve => blocker.close(resolve)));
+  const port = blocker.address().port;
+  const dir = await mkdtemp(join(tmpdir(), 'nfs-listen-error-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))], {
+    env: { ...process.env, PORT: String(port), NEWS_DATA_DIR: dir },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(() => { if (child.exitCode == null && child.signalCode == null) child.kill('SIGKILL'); });
+  const exited = await Promise.race([
+    new Promise(resolve => child.on('exit', (code, signal) => resolve({ code, signal, timedOut: false }))),
+    new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 8000)),
+  ]);
+  assert.equal(exited.timedOut, false, 'listen failure must exit the process');
+  assert.equal(exited.code, 1);
+});
+
 test('health check is public JSON and does not fetch news', async t => {
   let calls = 0;
   const server = backend.createAppServer({ service: { getNews: async () => { calls++; return { articles: [], sources: [] }; } } });
@@ -446,9 +472,14 @@ test('a background timer refreshes without a request and stop ends the timer', a
   title = 'Second';
   service.start();
   const deadline = Date.now() + 1000;
-  while (calls === afterSeed && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+  let refreshed = 'First';
+  while (Date.now() < deadline) {
+    refreshed = (await service.getNews({ background: true })).articles[0].title;
+    if (calls > afterSeed && refreshed === 'Second') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
   assert.ok(calls > afterSeed, 'the timer refreshes without an HTTP request');
-  assert.equal((await service.getNews({ background: true })).articles[0].title, 'Second');
+  assert.equal(refreshed, 'Second');
   service.stop();
   const afterStop = calls;
   await new Promise(resolve => setTimeout(resolve, 120));
