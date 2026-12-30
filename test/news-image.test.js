@@ -103,6 +103,42 @@ test('news card image proxy rejects unknown URLs, private targets, redirects to 
   assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://cdn.example.com/page.html')}&w=296`)).status, 404);
 });
 
+async function assertCardWebp(base, src) {
+  const response = await fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`);
+  assert.equal(response.status, 200, src);
+  assert.equal(response.headers.get('content-type'), 'image/webp');
+  const meta = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+  assert.equal(meta.format, 'webp');
+  assert.equal(meta.width, 296);
+  assert.equal(meta.height, 197);
+}
+
+test('catalog SVG card images are rasterized to WebP', async t => {
+  const svgUrl = 'https://cdn.example.com/icon.svg';
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#0B73D5"/></svg>');
+  const base = await withServer(t, {
+    articles: [story(svgUrl)],
+    fetchImpl: async url => {
+      assert.equal(String(url), svgUrl);
+      return new Response(svg, { headers: { 'content-type': 'image/svg+xml' } });
+    },
+  });
+  await assertCardWebp(base, svgUrl);
+});
+
+test('publisher images above 40 million pixels still become card WebP', async t => {
+  const hugeUrl = 'https://cdn.example.com/huge-pixels.jpg';
+  const huge = await jpeg(8192, 5464);
+  const base = await withServer(t, {
+    articles: [story(hugeUrl)],
+    fetchImpl: async url => {
+      assert.equal(String(url), hugeUrl);
+      return new Response(huge, { headers: { 'content-type': 'image/jpeg' } });
+    },
+  });
+  await assertCardWebp(base, hugeUrl);
+});
+
 test('cached news card images are reused without a second publisher fetch', async t => {
   const original = await jpeg(900, 600);
   let fetches = 0;

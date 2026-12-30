@@ -6,7 +6,8 @@ export const NEWS_IMAGE_WIDTHS = new Set([224, 296, 960]);
 const MAX_BYTES = 5_000_000;
 const TIMEOUT_MS = 8_000;
 const CACHE_LIMIT = 64;
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml']);
+const MAX_PIXELS = 67_108_864;
 
 export function newsImageQuery(params) {
   for (const key of params.keys()) {
@@ -92,7 +93,7 @@ async function fetchPublisherImage(src, fetchImpl, timeoutMs, maxBytes) {
 
 async function resizeCard(buffer, width) {
   const height = Math.round(width * 2 / 3);
-  const body = await sharp(buffer, { failOn: 'truncated', limitInputPixels: 40_000_000 })
+  const body = await sharp(buffer, { failOn: 'truncated', limitInputPixels: MAX_PIXELS })
     .rotate()
     .resize({ width, height, fit: 'cover', withoutEnlargement: true })
     .webp({ quality: 72 })

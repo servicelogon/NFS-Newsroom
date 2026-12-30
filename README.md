@@ -164,7 +164,7 @@ Do not expose tenant messages through the public RSS API or cache.
 ## Caching and Safety
 
 - Feed URLs come from a fixed server-side allowlist; callers cannot supply feed URLs.
-- Newsroom cards load publisher pictures through `GET /api/news-image?src=&w=`. `src` must be an `imageUrl` on the current news snapshot. The server reuses the article-image private-IP and redirect checks, follows at most four hops, rejects non-image types, caps the download at 5,000,000 bytes, and returns a WebP no wider than `w` (`224`, `296`, or `960`) with `Cache-Control: public, max-age=86400`.
+- Newsroom cards load publisher pictures through `GET /api/news-image?src=&w=`. `src` must be an `imageUrl` on the current news snapshot. The server reuses the article-image private-IP and redirect checks, follows at most four hops, rejects non-image types, caps the download at 5,000,000 bytes, rasterizes SVG, and returns a WebP no wider than `w` (`224`, `296`, or `960`) with `Cache-Control: public, max-age=86400`.
 - Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA feed has a 10,000,000-byte limit, set in `sources.js`.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
