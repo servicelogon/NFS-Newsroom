@@ -13,7 +13,7 @@ import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
 import { BUSY, createNewsImageProxy, newsImageAllowList, newsImageQuery } from './news-image.js';
 import { pinnedFetch } from './news-service.js';
-import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, aboutPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, SHARE_IMAGES, RETIRED_TAGS, normalizeOrigin } from './blog.js';
+import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, aboutPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, SHARE_IMAGES, RETIRED_TAGS, normalizeOrigin, pageData, securityTxt } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf8'));
@@ -47,6 +47,10 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Strict-Transport-Security', 'max-age=86400');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     // CSP path matching applies only when the request has not been redirected;
     // tracker.js and /api answer directly, so the paths are enforced. img-src
     // allows any https host: publishers change image hosts without notice, and
@@ -62,6 +66,12 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
       if (url.pathname === '/health') {
         return await send(200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8');
       }
+      const host = String(req.headers.host || '').replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
+      if (origin && host === 'nfs-newsroom-production.up.railway.app') {
+        res.writeHead(301, { Location: `${origin}${url.pathname}${url.search}`, 'Cache-Control': CACHE.meta });
+        return res.end();
+      }
+      if (url.pathname === '/.well-known/security.txt') return await send(200, securityTxt(origin), 'text/plain; charset=utf-8', CACHE.meta);
       if (url.pathname === '/robots.txt') return await send(200, robotsTxt(origin), 'text/plain; charset=utf-8', CACHE.meta);
       if (url.pathname === '/sitemap.xml') return await send(200, sitemapXml(await loadPosts(postsDirectory), origin), 'application/xml; charset=utf-8', CACHE.meta);
       if (url.pathname === '/blog/feed.xml') return await send(200, feedXml(await loadPosts(postsDirectory), origin), 'application/rss+xml; charset=utf-8', CACHE.meta);
@@ -94,6 +104,7 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
       if (url.pathname === '/newsroom' || url.pathname === '/newsroom/') {
         return await html(200, layout('Newsroom', NEWSROOM_DESCRIPTION, 'Newsroom', newsroomBody, {
           path: '/newsroom', origin, card: SHARE_IMAGES.newsroom, posts: await loadPosts(postsDirectory),
+          data: pageData('CollectionPage', { origin, path: '/newsroom', name: 'Newsroom', description: NEWSROOM_DESCRIPTION, crumbs: [{ name: 'Blog', path: '/' }, { name: 'Newsroom', path: '/newsroom' }] }),
           styles: ['/assets/newsroom.css'], scripts: ['/assets/newsroom.js'], bodyClass: 'newsroom',
         }));
       }

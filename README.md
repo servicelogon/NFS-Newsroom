@@ -107,7 +107,6 @@ Backend tests cover pagination, query bounds, full-catalog search, refresh throt
 | `offset` | Integer 0–100000; default 0 |
 | `limit` | Integer 1–100; default 40 |
 | `microsoftFilter` | `all` (default), `news`, `message-center`; used with the Microsoft topic |
-| `refresh` | `1` requests a publisher refresh; shared requests coalesce and refreshes are limited to once every 30 seconds |
 
 Unknown, repeated, or invalid parameters return HTTP 400. Callers cannot supply feed URLs. Filtered paging preserves access to the full catalog without downloading thousands of advisory records on initial load.
 
@@ -164,7 +163,7 @@ Do not expose tenant messages through the public RSS API or cache.
 ## Caching and Safety
 
 - Feed URLs come from a fixed server-side allowlist; callers cannot supply feed URLs.
-- Newsroom cards load publisher pictures through `GET /api/news-image?src=&w=`. `src` must be an `imageUrl` on the current news snapshot. The server reuses the article-image private-IP and redirect checks, follows at most four hops, rejects non-image types, caps the download at 5,000,000 bytes, rasterizes SVG, and returns a WebP no wider than `w` (`224`, `296`, or `960`) with `Cache-Control: public, max-age=86400`.
+- Newsroom cards load publisher pictures through `GET /api/news-image?src=&w=`. `src` must be an `imageUrl` on the current news snapshot. The server resolves the host once, connects only to a public address from that lookup, allows ports 80 and 443, follows at most four hops, accepts jpeg, png, webp, gif, avif, and catalog SVG by magic bytes, caps the download at 5,000,000 bytes, rasterizes SVG, and returns a WebP no wider than `w` (`224`, `296`, or `960`) with `Cache-Control: public, max-age=86400`.
 - Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA feed has a 10,000,000-byte limit, set in `sources.js`.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
@@ -175,7 +174,7 @@ Do not expose tenant messages through the public RSS API or cache.
 - Cache and archive writes are atomic (`0600`); absent or invalid JSON causes a cold start or an empty archive.
 - HTML pages use `Cache-Control: no-cache`, so a refresh shows new and edited posts. Missing pages and other errors use `no-store`.
 - Stylesheets, scripts, and images are served with a content hash in the query string (`/assets/site.css?v=<hash>`). A matching hash uses `public, max-age=31536000, immutable`. The same file without that hash uses `public, max-age=300`, so an unversioned URL cannot stay cached for a year.
-- `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. `refresh=1` responses use `no-store`; browser news/search requests revalidate cached query responses so a manual refresh cannot be followed by an older cached filter page. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
+- `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. Browser news/search requests revalidate cached query responses. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
 - Static assets are read, hashed, and precompressed once at startup. Module imports include dependency hashes, so browsers do not mix versions after a deploy. Dynamic text responses use asynchronous Brotli/gzip with a bounded compression cache and ETags.
 - `sitemap.xml` and `robots.txt` use `no-cache` so new posts and tags show up without waiting out a long cache.
 - Only the documented page routes, `/api/news`, `/api/search`, `/api/news-image`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.
