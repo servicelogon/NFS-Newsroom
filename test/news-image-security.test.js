@@ -240,6 +240,22 @@ test('news card images are rate limited per client address and ignore spoofed fo
   assert.ok(statuses.slice(3).every(status => status === 429), statuses.join(','));
 });
 
+test('the default image rate limit allows five uncached newsroom pages from one address', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/page-burst.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const statuses = [];
+  for (let i = 0; i < 200; i += 1) {
+    const response = await fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`);
+    statuses.push(response.status);
+  }
+  assert.equal(statuses.filter(status => status === 429).length, 0, statuses.join(','));
+  assert.ok(statuses.every(status => status === 200), statuses.join(','));
+});
+
 test('card images are accepted by magic bytes for jpeg png webp gif and avif', async t => {
   const fixtures = {
     jpeg: await sharp({ create: { width: 640, height: 400, channels: 3, background: '#224466' } }).jpeg().toBuffer(),

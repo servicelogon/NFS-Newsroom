@@ -24,7 +24,7 @@ function clientAddress(req) {
   return String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '') || 'unknown';
 }
 
-function createImageRateLimit({ windowMs = 60_000, max = 120 } = {}) {
+function createImageRateLimit({ windowMs = 60_000, max = 1200 } = {}) {
   const hits = new Map();
   return address => {
     const now = Date.now();
