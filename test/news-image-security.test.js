@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { createAppServer } from '../server.js';
-import { blockedTarget, createNewsService, pinnedFetch } from '../news-service.js';
+import { blockedTarget, createNewsService, pinnedFetch, withPinnedDns } from '../news-service.js';
+
 
 const PUBLIC = 'https://8.8.8.8/story.jpg';
 
@@ -139,9 +140,9 @@ test('DNS rebinding cannot fetch a loopback article page after a public first lo
   const service = createNewsService({
     cacheFile: join(dir, 'news.json'),
     feeds: [{ name: 'Pages', url: 'https://8.8.8.8/rss' }],
-    fetchImpl: async url => {
+    fetchImpl: async (url, options) => {
       if (String(url).endsWith('/rss')) return new Response(xml);
-      return pinnedFetch(url, { redirect: 'manual' });
+      return pinnedFetch(url, { ...options, redirect: 'manual' });
     },
   });
   const snapshot = await service.getNews();
@@ -326,6 +327,39 @@ test('benchmark and documentation address ranges are blocked', async () => {
     assert.equal(await blockedTarget(target), true, target);
   }
   assert.equal(await blockedTarget('https://8.8.8.8/card.jpg'), false);
+  assert.equal(await blockedTarget('https://[2001:4860:4860::8888]/card.jpg'), false);
+});
+
+test('a later public DNS answer cannot replace the address already validated', async t => {
+  const restore = patchLookup('rebind.test', ['8.8.8.8', '1.1.1.1']);
+  t.after(restore);
+  await withPinnedDns(async () => {
+    assert.equal(await blockedTarget('http://rebind.test/story'), false);
+    try {
+      const response = await pinnedFetch('http://rebind.test/story', {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(2500),
+      });
+      const server = response.headers.get('server');
+      await response.body?.cancel();
+      assert.notEqual(server, 'cloudflare', `connected to the second lookup: ${response.status} ${server}`);
+      assert.fail(`expected the validated address 8.8.8.8 to be unreachable, got ${response.status}`);
+    } catch (error) {
+      if (error?.code === 'ERR_ASSERTION') throw error;
+      const detail = String(error.cause?.code || error.code || error.name || error.message);
+      assert.match(detail, /TimeoutError|ABORT_ERR|UND_ERR_CONNECT_TIMEOUT|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|AbortError|^23$/);
+    }
+  });
+});
+
+test('SVG dimensions with CSS units above the edge cap are rejected', async t => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="90in" height="90in"><rect width="100%" height="100%" fill="#0B73D5"/></svg>';
+  const src = 'https://8.8.8.8/units.svg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    fetchImpl: async () => new Response(svg, { headers: { 'content-type': 'image/svg+xml' } }),
+  });
+  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`)).status, 404);
 });
 
 test('DNS answers in IPv6 mapped, link-local, NAT64, and 6to4 private forms are blocked', async t => {

@@ -1,6 +1,6 @@
 // Same-origin card thumbs. Publisher bytes never reach the browser at full size.
 import sharp from 'sharp';
-import { blockedTarget, pinnedFetch } from './news-service.js';
+import { blockedTarget, pinnedFetch, withPinnedDns } from './news-service.js';
 
 sharp.concurrency(1);
 sharp.cache(false);
@@ -109,8 +109,10 @@ function imageKind(buffer) {
 
 function svgDimension(value) {
   if (!value) return null;
-  const match = String(value).trim().match(/^([0-9]*\.?[0-9]+)/);
-  return match ? Number(match[1]) : null;
+  const text = String(value).trim();
+  const match = text.match(/^([0-9]*\.?[0-9]+)(px)?$/i);
+  if (!match) return Number.POSITIVE_INFINITY;
+  return Number(match[1]);
 }
 
 function svgTooLarge(buffer) {
@@ -119,6 +121,7 @@ function svgTooLarge(buffer) {
   const width = svgDimension(tag.match(/\bwidth\s*=\s*["']([^"']+)["']/i)?.[1]);
   const height = svgDimension(tag.match(/\bheight\s*=\s*["']([^"']+)["']/i)?.[1]);
   const viewBox = tag.match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1]?.trim().split(/[\s,]+/).map(Number);
+  if (width === Number.POSITIVE_INFINITY || height === Number.POSITIVE_INFINITY) return true;
   const edges = [width, height, viewBox?.[2], viewBox?.[3]].filter(value => Number.isFinite(value) && value > 0);
   if (!edges.length) return false;
   return edges.some(edge => edge > MAX_SVG_EDGE) || ((width || viewBox?.[2] || 0) * (height || viewBox?.[3] || 0) > MAX_PIXELS);
@@ -127,37 +130,40 @@ function svgTooLarge(buffer) {
 async function fetchPublisherImage(src, fetchImpl, timeoutMs, maxBytes) {
   let current = src;
   for (let hop = 0; hop < 4; hop++) {
-    if (await blockedTarget(current)) return null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('News image timed out')), timeoutMs);
-    try {
-      const response = await fetchImpl(current, {
-        signal: controller.signal,
-        redirect: 'manual',
-        headers: { 'User-Agent': 'NFSNewsroom/1.0 (news card image)', Accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/svg+xml' },
-      });
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        await response.body?.cancel();
-        const location = response.headers.get('location');
-        if (!location) return null;
-        current = new URL(location, current).href;
-        continue;
+    const hopResult = await withPinnedDns(async () => {
+      if (await blockedTarget(current)) return { done: true, value: null };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error('News image timed out')), timeoutMs);
+      try {
+        const response = await fetchImpl(current, {
+          signal: controller.signal,
+          redirect: 'manual',
+          headers: { 'User-Agent': 'NFSNewsroom/1.0 (news card image)', Accept: 'image/avif,image/webp,image/jpeg,image/png,image/gif,image/svg+xml' },
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          await response.body?.cancel();
+          const location = response.headers.get('location');
+          if (!location) return { done: true, value: null };
+          return { done: false, next: new URL(location, current).href };
+        }
+        if (!response.ok) {
+          await response.body?.cancel();
+          return { done: true, value: null };
+        }
+        const raw = await readCapped(response, maxBytes);
+        if (!raw) return { done: true, value: null };
+        const kind = imageKind(raw);
+        if (!kind) return { done: true, value: null };
+        if (kind === 'svg' && svgTooLarge(raw)) return { done: true, value: null };
+        return { done: true, value: raw };
+      } catch {
+        return { done: true, value: null };
+      } finally {
+        clearTimeout(timer);
       }
-      if (!response.ok) {
-        await response.body?.cancel();
-        return null;
-      }
-      const raw = await readCapped(response, maxBytes);
-      if (!raw) return null;
-      const kind = imageKind(raw);
-      if (!kind) return null;
-      if (kind === 'svg' && svgTooLarge(raw)) return null;
-      return raw;
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+    });
+    if (hopResult.done) return hopResult.value;
+    current = hopResult.next;
   }
   return null;
 }
