@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage } from './topic-classifier.js';
 import { createNewsService } from './news-service.js';
-import { newsroomShell } from './newsroom-shell.js';
+import { renderNewsroomBody } from './newsroom-shell.js';
 import { newsQuery, newsPage, headlineSearch } from './news-api.js';
 import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
@@ -17,7 +17,7 @@ import { pinnedFetch } from './news-service.js';
 import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, aboutPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, SHARE_IMAGES, RETIRED_TAGS, normalizeOrigin, pageData, securityTxt } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf8'));
+const newsroomTemplate = await readFile(join(ROOT, 'index.html'), 'utf8');
 const NEWSROOM_DESCRIPTION = 'A considered view of cloud and identity security news, linked to the original reporting.';
 
 // HTTP handler: GET/HEAD only. Routes are an allow-list — unknown paths 404.
@@ -102,7 +102,7 @@ function createImageRateLimit({ windowMs = 60_000, max = 1200, maxEntries = 4096
 
 export function createAppServer({ service = createNewsService(), postsDirectory = join(ROOT, 'content/posts'), siteOrigin = SITE_ORIGIN, fetchImpl = pinnedFetch, imageRateLimit } = {}) {
   const origin = normalizeOrigin(siteOrigin);
-  const respond = createResponseSender(versionedHtml);
+  const respond = createResponseSender(html => versionedHtml(html, origin));
   const images = createNewsImageProxy({ fetchImpl });
   const allowImageRequest = createImageRateLimit(imageRateLimit);
   return createServer(async (req, res) => {
@@ -116,9 +116,9 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
     // tracker.js and /api answer directly, so the paths are enforced. img-src
     // allows any https host: publishers change image hosts without notice, and
     // a post may use any https image.
-    // style-src 'unsafe-inline' covers tag and topic color attributes. The
-    // search index is type="application/json", not an executable script.
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+    // Tag and topic colors come from data attributes mapped in site.css.
+    // The search index is type="application/json", not an executable script.
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
     const send = (status, body, type, cacheControl, asset) => respond(req, res, status, body, type, cacheControl, asset);
     const html = (status, body) => send(status, body, 'text/html; charset=utf-8', status === 200 ? CACHE.html : CACHE.error);
     try {
@@ -163,6 +163,11 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
       if (['/about', '/about/'].includes(url.pathname)) return await html(200, aboutPage({ origin, posts: await loadPosts(postsDirectory) }));
       if (['/privacy', '/privacy/'].includes(url.pathname)) return await html(200, privacyPage({ origin, posts: await loadPosts(postsDirectory) }));
       if (url.pathname === '/newsroom' || url.pathname === '/newsroom/') {
+        let snapshot = null;
+        let loadError = '';
+        try { snapshot = await service.getNews({ background: true }); }
+        catch (error) { loadError = error.message; }
+        const newsroomBody = renderNewsroomBody(newsroomTemplate, { snapshot, search: url.search, loadError });
         return await html(200, layout('Newsroom', NEWSROOM_DESCRIPTION, 'Newsroom', newsroomBody, {
           path: '/newsroom', origin, card: SHARE_IMAGES.newsroom, posts: await loadPosts(postsDirectory),
           data: pageData('CollectionPage', { origin, path: '/newsroom', name: 'Newsroom', description: NEWSROOM_DESCRIPTION, crumbs: [{ name: 'Blog', path: '/' }, { name: 'Newsroom', path: '/newsroom' }] }),

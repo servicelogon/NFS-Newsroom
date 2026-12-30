@@ -34,7 +34,6 @@ const assert = require('node:assert/strict');
   let offline = false, release;
   let gate = new Promise(resolve => { release = resolve; });
   const server = createAppServer({ service: { getNews: async () => {
-    if (gate) await gate;
     if (offline) throw new Error('Service offline');
     return snapshot;
   } }, fetchImpl: publisherFetch });
@@ -46,8 +45,23 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', event => {
+        window.__cspViolations.push({
+          directive: event.violatedDirective,
+          blocked: event.blockedURI,
+          sample: event.sample || '',
+        });
+      });
+    });
+    await page.route(url => url.pathname === '/api/news', async route => {
+      if (gate) await gate;
+      await route.continue();
+    });
     await page.goto(base + '/newsroom');
-    await expect(page.locator('#feed .skeleton-story')).toHaveCount(4);
+    await expect(page.locator('#feed > .story:not(.skeleton-story)')).toHaveCount(40);
+    await expect(page.locator('#feed .skeleton-story')).toHaveCount(0);
     await expect(page.locator('#coverage-pulse')).toHaveAttribute('data-loading', 'true');
     await expect(page.locator('#empty')).toBeHidden();
     release(); gate = null;
@@ -764,6 +778,7 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#feed > .story')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Front page' })).toHaveCount(0);
     assert.deepEqual(errors, []);
+    assert.deepEqual(await page.evaluate(() => window.__cspViolations || []), [], 'newsroom CSP violations');
     console.log('Newsroom paging, rounded category & sector filters, full-catalog search, mobile order, focus, Microsoft filters, globe, watch, and recovery checks passed.');
   } finally {
     release?.();

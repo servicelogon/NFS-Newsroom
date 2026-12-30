@@ -14,6 +14,8 @@ const state = {
 };
 let controller, switchMotion = false;
 let requestId = 0;
+let hydrated = false;
+let ssrViewKey = '';
 let mobileFiltersOpen = false;
 let queryTimer = 0;
 const viewKey = () => JSON.stringify([state.topic, state.sector, state.microsoftFilter, state.query]);
@@ -189,7 +191,10 @@ function renderMobileFilterBar(mode) {
 }
 
 function renderPulse() {
-  const mode = shouldShowCoveragePulse({ loading: state.loading, articleCount: state.totalArticles });
+  const keptSsr = keptSsrCount();
+  const waitingOnApi = !hydrated && keptSsr > 0 && !state.totalArticles;
+  const articleCount = state.totalArticles || (!state.loading && !waitingOnApi ? keptSsr : 0);
+  const mode = shouldShowCoveragePulse({ loading: state.loading || waitingOnApi, articleCount });
   const root = $('#coverage-pulse');
   root.hidden = mode === 'hidden';
   root.dataset.loading = String(mode === 'placeholder');
@@ -233,8 +238,17 @@ function applyEmptyState(root, visibleCount) {
   return empty;
 }
 
+function ssrStoryCount(container = $('#feed')) {
+  return container.querySelectorAll(':scope > .story:not(.skeleton-story)').length;
+}
+
+function keptSsrCount() {
+  return !hydrated && viewKey() === ssrViewKey ? ssrStoryCount() : 0;
+}
+
 function renderCards(container, articles) {
   container.setAttribute('aria-busy', String(state.loading));
+  if (articles.length === 0 && !hydrated && viewKey() === ssrViewKey && ssrStoryCount(container)) return;
   if (state.loading && articles.length === 0) {
     container.replaceChildren(...Array.from({ length: 4 }, () => {
       const item = document.createElement('article');
@@ -252,8 +266,9 @@ function renderCards(container, articles) {
 }
 
 function describeBriefingStatus(pulseTopic, sector) {
-  if (state.loading) return 'Loading…';
-  const count = Number(state.total) || 0;
+  const keptSsr = keptSsrCount();
+  if (state.loading && !keptSsr) return 'Loading…';
+  const count = Number(state.total) || keptSsr || 0;
   const noun = count === 1 ? 'article' : 'articles';
   const hasTopic = Boolean(pulseTopic && state.topic !== 'all');
   const hasSector = Boolean(sector && state.sector !== 'all');
@@ -352,14 +367,15 @@ function render() {
   if (clearFiltersButton) {
     clearFiltersButton.hidden = !(state.topic !== 'all' || state.sector !== 'all' || state.microsoftFilter !== 'all' || Boolean(state.query));
   }
+  const visibleStories = state.stories.length || keptSsrCount();
   renderCards($('#feed'), state.stories);
-  applyEmptyState($('#empty'), state.stories.length);
+  applyEmptyState($('#empty'), visibleStories);
   const more = $('#load-more');
   more.hidden = state.nextOffset === null;
   more.disabled = state.loading;
   more.textContent = state.loading ? 'Loading…' : 'Load More';
   const errorNotice = $('#news-error');
-  errorNotice.hidden = !state.error || !state.stories.length;
+  errorNotice.hidden = !state.error || !visibleStories;
   errorNotice.textContent = errorNotice.hidden ? '' : 'The latest headlines could not be loaded. Showing the last loaded results.';
   renderPulse();
   renderSourceDirectory();
@@ -398,6 +414,7 @@ async function loadNews({ append = false } = {}) {
     state.frontPage = data.frontPage;
     for (const field of ['sources', 'total', 'totalArticles', 'nextOffset', 'pulseCounts', 'sectorCounts', 'storiesLast24h', 'checkedAt']) state[field] = data[field];
     state.error = '';
+    hydrated = true;
   } catch (error) {
     if (!current.signal.aborted && id === requestId) {
       state.error = `${error.message}${state.stories.length ? ' Showing the last loaded results.' : ''}`;
@@ -511,6 +528,7 @@ let previewNewsroomGlobe = null;
 let clearNewsroomGlobePreview = null;
 
 applyUrlFilters();
+ssrViewKey = viewKey();
 initNewsroomGlobe();
 // Exposed for the browser test harness.
 window.loadNews = loadNews;

@@ -35,6 +35,17 @@ const path = require('node:path');
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', event => {
+        window.__cspViolations.push({
+          directive: event.violatedDirective,
+          blocked: event.blockedURI,
+          source: event.sourceFile || '',
+          sample: event.sample || '',
+        });
+      });
+    });
     for (const width of [1440, 390, 320]) { // desktop, iPhone-ish, small phone
       await page.setViewportSize({width, height:1000});
         for (const route of ['/', '/blog/entra-default-settings-that-you-should-change', '/blog/tag/conditional-access', '/tools', '/newsroom', '/about']) {
@@ -85,6 +96,14 @@ const path = require('node:path');
         await page.reload();
         assert.notEqual(await page.locator('html').getAttribute('data-theme'), 'light', `${route} still turns light`);
         assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(19, 18, 16)');
+        assert.deepEqual(await page.evaluate(() => window.__cspViolations || []), [], `${route} CSP violations at ${width}`);
+        if (route !== '/newsroom') {
+          assert.equal(await page.locator('[style]').count(), 0, `${route} still has inline style attributes at ${width}`);
+        }
+        if (route === '/') {
+          const tagColor = await page.locator('a.tag').first().evaluate(el => getComputedStyle(el).getPropertyValue('--tag-color').trim().toLowerCase());
+          assert.match(tagColor, /^#[0-9a-f]{6}$/, `home tag keeps a palette color at ${width}`);
+        }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} overflows at ${width}`);
         if (route === '/') {
           assert.equal(await page.locator('.figure-row, [data-figure]').count(), 0, `no field-note figures at ${width}`);
