@@ -17,12 +17,13 @@
     "images:share": "node scripts/build-share-images.js"
   },
   "dependencies": {
-    "highlight.js": "^11.12.0",
-    "markdown-it": "^15.0.2",
-    "rss-parser": "^3.13.0"
+    "highlight.js": "^11.13.0",
+    "markdown-it": "^15.2.2",
+    "rss-parser": "^3.13.0",
+    "sharp": "0.35.6",
+    "undici": "^7.30.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "sharp": "^0.35.6"
+    "@playwright/test": "^1.66.1"
   }
 }

@@ -37,9 +37,7 @@ test('bounded pages preserve full coverage, front-page stories, topic counts and
   assert.equal(search.articles[0].summary, undefined);
   assert.equal(search.articles[0].imageUrl, undefined);
   assert.equal((await get('/api/search?query=Story')).articles.length, 20);
-  const refresh = await fetch(base + '/api/news?refresh=1');
-  assert.equal(refresh.headers.get('cache-control'), 'no-store');
-  for (const query of ['limit=101', 'limit=0', 'limit=-1', 'offset=1.2', 'offset=100001', 'topic=bad', 'sector=bad', 'sector=healthcare&sector=finance', 'microsoftFilter=bad', 'refresh=0', 'query=' + 'x'.repeat(201), 'topic=cloud&topic=identity', 'url=https://example.com']) {
+  for (const query of ['limit=101', 'limit=0', 'limit=-1', 'offset=1.2', 'offset=100001', 'topic=bad', 'sector=bad', 'sector=healthcare&sector=finance', 'microsoftFilter=bad', 'refresh=0', 'refresh=1', 'query=' + 'x'.repeat(201), 'topic=cloud&topic=identity', 'url=https://example.com']) {
     const response = await fetch(base + '/api/news?' + query);
     assert.equal(response.status, 400, query);
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -113,7 +111,7 @@ test('snapshots are reused, manual refresh is throttled, and stale articles expi
     fetchImpl: async () => {
       calls++;
       if (offline) throw new Error('Offline');
-      return new Response('<rss version="2.0"><channel><title>Fixture</title><item><title>Identity token</title><link>https://example.com/story</link></item></channel></rss>');
+      return new Response('<rss version="2.0"><channel><title>Fixture</title><item><title>Identity token</title><link>https://8.8.8.8/story</link></item></channel></rss>');
     },
   });
   const first = await service.getNews();
@@ -133,7 +131,7 @@ test('snapshots are reused, manual refresh is throttled, and stale articles expi
   const expired = await service.getNews();
   assert.equal(expired.sources[0].status, 'error');
   assert.equal(expired.articles.length, 1);
-  assert.equal(expired.articles[0].url, 'https://example.com/story');
+  assert.equal(expired.articles[0].url, 'https://8.8.8.8/story');
   assert.equal(expired.liveArticles.length, 0);
 });
 

@@ -1,44 +1,20 @@
-import { itemMatchesQuery } from './search.js';
+import { collectResults } from './search.js';
 import { TOPIC_BY_ID } from './news-topics.js';
 
 function readSearchIndex() {
   const node = document.getElementById('nfs-search-index');
-  if (!node) return { posts: [], tags: [], tools: [] };
+  if (!node) return { posts: [], tags: [], tools: [], pages: [] };
   try {
     const data = JSON.parse(node.textContent);
     return {
       posts: Array.isArray(data.posts) ? data.posts : [],
       tags: Array.isArray(data.tags) ? data.tags : [],
       tools: Array.isArray(data.tools) ? data.tools : [],
+      pages: Array.isArray(data.pages) ? data.pages : [],
     };
   } catch {
-    return { posts: [], tags: [], tools: [] };
+    return { posts: [], tags: [], tools: [], pages: [] };
   }
-}
-
-function collectResults(index, articles, query) {
-  const q = String(query || '').trim().toLowerCase();
-  const posts = index.posts.filter(item => itemMatchesQuery(item, q)).map(item => ({ ...item, kind: 'post', group: 'Posts' }));
-  const tools = index.tools.filter(item => itemMatchesQuery(item, q)).map(item => ({ ...item, kind: 'tool', group: 'Tools' }));
-  const tags = q
-    ? (index.tags || []).filter(item => itemMatchesQuery(item, q)).slice(0, 5).map(item => ({ ...item, kind: 'tag', group: 'Tags' }))
-    : [];
-  const headlines = articles
-    .filter(item => item && typeof item.title === 'string' && typeof item.url === 'string' && itemMatchesQuery({ title: item.title, description: item.summary, source: item.source }, q))
-    .slice(0, q ? 20 : 8)
-    .map(item => {
-      const topic = item.category && item.category !== 'all' ? TOPIC_BY_ID.get(item.category) : null;
-      const description = [item.source, topic?.name].filter(Boolean).join(' · ');
-      return {
-        title: item.title,
-        href: item.url,
-        description,
-        kind: 'news',
-        group: 'Newsroom',
-        external: true,
-      };
-    });
-  return [...posts, ...tools, ...tags, ...headlines];
 }
 
 
@@ -193,7 +169,7 @@ function initSite() {
   }
 
   function refresh() {
-    renderResults(collectResults(index, headlines, input.value));
+    renderResults(collectResults(index, headlines, input.value, TOPIC_BY_ID));
   }
   async function searchNews() {
     searchController?.abort();

@@ -5,7 +5,7 @@ import { searchHaystack } from './assets/search.js';
 import { countLast24h, isWithinLast24h } from './assets/coverage-pulse.js';
 import { externalNewsArticle } from './news-policy.js';
 
-const ALLOWED = new Set(['topic', 'sector', 'query', 'offset', 'limit', 'microsoftFilter', 'refresh']);
+const ALLOWED = new Set(['topic', 'sector', 'query', 'offset', 'limit', 'microsoftFilter']);
 export function newsQuery(params, { search = false } = {}) {
   const allowed = search ? new Set(['query']) : ALLOWED;
   for (const key of params.keys()) {
@@ -22,8 +22,7 @@ export function newsQuery(params, { search = false } = {}) {
   const microsoftFilter = params.get('microsoftFilter') || 'all';
   const query = (params.get('query') || '').trim();
   if (!TOPIC_BY_ID.has(topic) || !SECTOR_BY_ID.has(sector) || !['all', 'news', 'message-center'].includes(microsoftFilter) || query.length > 200) throw new Error('Invalid news filter');
-  if (params.has('refresh') && params.get('refresh') !== '1') throw new Error('Invalid refresh');
-  return { topic, sector, microsoftFilter, query, offset: integer('offset', 0, 100_000), limit: integer('limit', 40, 100, 1), force: params.get('refresh') === '1' };
+  return { topic, sector, microsoftFilter, query, offset: integer('offset', 0, 100_000), limit: integer('limit', 40, 100, 1), force: false };
 }
 
 function withSectors(article) {
