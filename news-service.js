@@ -332,8 +332,8 @@ async function writeAtomic(file, contents) {
 }
 
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
-export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, backgroundMaxAgeMs = 60 * 60 * 1000, backgroundWaitMs = 3_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
-  let cache = null, inflight = null, loading = null, pathsReady = false;
+export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
+  let cache = null, inflight = null, loading = null, pathsReady = false, timer = null, looping = false;
   let resolvedCacheFile = cacheFile || null;
   let resolvedArchiveFile = archiveFile || (cacheFile ? join(dirname(cacheFile), 'news-archive.json') : null);
   const archive = createNewsArchive({ archiveFile: resolvedArchiveFile, cleanUrl, now });
@@ -471,28 +471,43 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
     if (!inflight) inflight = refresh(force).finally(() => { inflight = null; });
     return inflight;
   }
-  // Page requests use background: true. Once the cache expires they get the
-  // saved stories straight away and the refresh carries on behind them. After a
-  // long quiet spell they wait briefly for new headlines first. A cold start or
-  // a changed catalog has no complete snapshot, so those still wait.
-  async function getNewsInBackground() {
-    await loadSaved();
-    const age = cache ? now() - cache.checkedAt : NaN;
-    if (!cache?.checkedAt || !(age >= 0)) return refreshOnce(false);
-    if (age < ttlMs) return snapshot(cache);
-    const saved = snapshot(cache);
-    const refreshed = refreshOnce(false).catch(error => {
+  function kickRefresh(force) {
+    refreshOnce(force).catch(error => {
       console.warn(`Newsroom background refresh failed: ${error.message}`);
-      return saved;
     });
-    if (age < backgroundMaxAgeMs) return saved;
-    let timer;
-    const waited = new Promise(resolve => { timer = setTimeout(resolve, backgroundWaitMs, saved); });
-    return Promise.race([refreshed, waited]).finally(() => clearTimeout(timer));
   }
-  return { getNews({ force = false, background = false } = {}) {
-    return background && !force ? getNewsInBackground() : refreshOnce(force);
-  } };
+  async function getNewsInBackground(force) {
+    await loadSaved();
+    if (!cache) return refreshOnce(false);
+    const saved = snapshot(cache);
+    const age = Number.isFinite(cache.checkedAt) ? now() - cache.checkedAt : Infinity;
+    if (force || !(age >= 0 && age < ttlMs)) kickRefresh(force);
+    return saved;
+  }
+  async function loop() {
+    if (!looping) return;
+    try { await refreshOnce(false); }
+    catch (error) { console.warn(`Newsroom background refresh failed: ${error.message}`); }
+    if (!looping) return;
+    timer = setTimeout(loop, ttlMs);
+  }
+  return {
+    getNews({ force = false, background = false } = {}) {
+      return background ? getNewsInBackground(force) : refreshOnce(force);
+    },
+    start() {
+      if (looping) return;
+      looping = true;
+      loop();
+    },
+    stop() {
+      looping = false;
+      if (timer != null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
 }
 
 function publishedArticle(article, stale) {

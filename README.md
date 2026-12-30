@@ -107,7 +107,7 @@ Backend tests cover pagination, query bounds, full-catalog search, refresh throt
 | `offset` | Integer 0–100000; default 0 |
 | `limit` | Integer 1–100; default 40 |
 | `microsoftFilter` | `all` (default), `news`, `message-center`; used with the Microsoft topic |
-| `refresh` | `1` requests a publisher refresh; shared requests coalesce and refreshes are limited to once every 30 seconds |
+| `refresh` | `1` starts a publisher refresh without waiting for it; shared requests coalesce and refreshes are limited to once every 30 seconds |
 
 Unknown, repeated, or invalid parameters return HTTP 400. Callers cannot supply feed URLs. Filtered paging preserves access to the full catalog without downloading thousands of advisory records on initial load.
 
@@ -168,7 +168,7 @@ Do not expose tenant messages through the public RSS API or cache.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
 - `news-archive.json` in the same directory keeps a 4-week rolling archive keyed by canonical URL, with `firstSeenAt`, `lastSeenAt`, and persisted `imageUrl`. Stories still present in the current live batches are never pruned. Archived-only items reuse stored images and do not trigger new Open Graph lookups.
-- Page requests do not wait for publishers. When the five-minute cache has expired, they get the saved stories and one refresh runs behind them. If the saved stories are over an hour old, the request waits up to three seconds for the refresh first. A cold start still waits.
+- Page requests do not wait for publishers. When a snapshot exists, `/api/news` and `/api/search` return it immediately, including after a long idle period and while `refresh=1` starts a publisher refresh. A background timer refreshes feeds on the five-minute TTL. Overlapping refreshes share one in-flight fetch. A cold start with no saved snapshot still waits for the first refresh.
 - Failed refreshes keep source-specific articles for seven days from the last successful collection; the next refresh drops expired live data. Archived stories remain available to paging and search until `lastSeenAt` is older than 28 days. Cached stories and unavailable publishers are visibly labeled.
 - Front-page selection, coverage pulse, and last-24-hour counts stay focused on the current live catalog.
 - Cache and archive writes are atomic (`0600`); absent or invalid JSON causes a cold start or an empty archive.

@@ -124,7 +124,9 @@ export function refuseRootProcess({ getuid = process.getuid } = {}) {
 export function startNewsroomServer() {
   refuseRootProcess();
   const port = Number(process.env.PORT || 3000);
-  const server = createAppServer();
+  const service = createNewsService();
+  const server = createAppServer({ service });
+  service.start();
   server.listen(port, '0.0.0.0', () => {
     const activePort = server.address().port;
     const lan = localNetworkAddress();
@@ -132,7 +134,10 @@ export function startNewsroomServer() {
     if (lan) console.log('Network preview: http://' + lan + ':' + activePort);
   });
   server.on('error', err => { console.error(err.message); process.exitCode = 1; });
-  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close());
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
+    service.stop();
+    server.close();
+  });
   return server;
 }
 

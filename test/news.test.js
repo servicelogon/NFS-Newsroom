@@ -411,9 +411,9 @@ test('page requests get saved stories at once while expired feeds refresh behind
   const feed = () => new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>${title}</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`);
   const service = await setup(t, {
     feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }], now: () => time, ttlMs: 1000, minRefreshMs: 0,
-    backgroundMaxAgeMs: 10_000, backgroundWaitMs: 1000,
     fetchImpl: async () => { calls++; if (release) await release.promise; return feed(); },
   });
+  t.after(() => { release?.resolve(); service.stop?.(); });
   const read = async () => (await service.getNews({ background: true })).articles[0].title;
   assert.equal(await read(), 'First', 'a cold start waits for the feeds');
   assert.equal(await read(), 'First');
@@ -426,9 +426,51 @@ test('page requests get saved stories at once while expired feeds refresh behind
   release.resolve(); await service.getNews(); release = null;
   assert.equal(await read(), 'Second');
 
-  title = 'Third'; time += 20_000;
-  assert.equal(await read(), 'Third', 'old stories wait briefly for a quick refresh');
-  title = 'Fourth'; time += 20_000; release = Promise.withResolvers();
-  assert.equal(await read(), 'Third', 'old stories are served when the refresh is slow');
+  title = 'Third'; time += 20_000; release = Promise.withResolvers();
+  const started = Date.now();
+  assert.equal(await read(), 'Second', 'stories older than an hour are still served without waiting');
+  assert.ok(Date.now() - started < 200, 'an old snapshot does not wait on the refresh');
   release.resolve(); await service.getNews();
+});
+
+test('a background timer refreshes without a request and stop ends the timer', async t => {
+  let calls = 0, title = 'First';
+  const feed = () => new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>${title}</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`);
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }], ttlMs: 40, minRefreshMs: 0,
+    fetchImpl: async () => { calls++; return feed(); },
+  });
+  t.after(() => service.stop());
+  assert.equal((await service.getNews()).articles[0].title, 'First');
+  const afterSeed = calls;
+  title = 'Second';
+  service.start();
+  const deadline = Date.now() + 1000;
+  while (calls === afterSeed && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(calls > afterSeed, 'the timer refreshes without an HTTP request');
+  assert.equal((await service.getNews({ background: true })).articles[0].title, 'Second');
+  service.stop();
+  const afterStop = calls;
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(calls, afterStop, 'stop prevents later timer refreshes');
+});
+
+test('overlapping timer and request refreshes share one fetch', async t => {
+  let time = Date.parse('2026-12-26T06:00:00Z'), title = 'First', release = null, calls = 0;
+  const feed = () => new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>${title}</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`);
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }], now: () => time, ttlMs: 1000, minRefreshMs: 0,
+    fetchImpl: async () => { calls++; if (release) await release.promise; return feed(); },
+  });
+  t.after(() => { release?.resolve(); service.stop(); });
+  assert.equal((await service.getNews()).articles[0].title, 'First');
+  title = 'Second'; time += 2000; release = Promise.withResolvers();
+  service.start();
+  const started = Date.now();
+  while (calls < 2 && Date.now() - started < 1000) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(calls, 2, 'the timer starts one refresh');
+  assert.equal((await service.getNews({ background: true })).articles[0].title, 'First');
+  assert.equal(calls, 2, 'a request during the timer refresh does not start another fetch');
+  release.resolve();
+  await service.getNews();
 });

@@ -103,6 +103,110 @@ test('Microsoft server filters exclude CVEs and distinguish community previews',
   assert.equal((await (await fetch(base + '&microsoftFilter=news')).json()).articles[0].imageUrl, undefined);
 });
 
+test('/api/news returns the disk cache while a cold refresh is still held open', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nfs-cold-cache-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const cacheFile = join(dir, 'news.json');
+  const feeds = [{ name: 'Fixture', url: 'https://example.com/rss' }];
+  const xml = title => `<rss version="2.0"><channel><title>Fixture</title><item><title>${title}</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`;
+  let time = Date.parse('2026-12-26T06:00:00Z');
+  const seed = createNewsService({
+    cacheFile, feeds, now: () => time, ttlMs: 1000, minRefreshMs: 0,
+    fetchImpl: async () => new Response(xml('Cached headline')),
+  });
+  assert.equal((await seed.getNews()).articles[0].title, 'Cached headline');
+
+  time += 2 * 60 * 60 * 1000;
+  const held = Promise.withResolvers();
+  const fetchStarted = Promise.withResolvers();
+  const cold = createNewsService({
+    cacheFile, feeds, now: () => time, ttlMs: 1000, minRefreshMs: 0,
+    fetchImpl: async () => { fetchStarted.resolve(); await held.promise; return new Response(xml('Fresh headline')); },
+  });
+  t.after(() => { held.resolve(); cold.stop?.(); });
+  const server = createAppServer({ service: cold });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const pending = fetch(base + '/api/news').then(async response => {
+    assert.equal(response.status, 200);
+    return response.json();
+  });
+  await fetchStarted.promise;
+  const body = await Promise.race([
+    pending,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('/api/news waited on the held refresh')), 500)),
+  ]);
+  assert.equal(body.articles[0].title, 'Cached headline');
+  let refreshFinished = false;
+  held.promise.then(() => { refreshFinished = true; });
+  assert.equal(refreshFinished, false, 'the held fetch is still open when /api/news returns');
+  held.resolve();
+  await cold.getNews();
+});
+
+test('/api/news returns the cache on the first request after one hour idle', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nfs-idle-cache-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let time = Date.parse('2026-12-26T06:00:00Z');
+  const held = Promise.withResolvers();
+  let hold = false;
+  const service = createNewsService({
+    cacheFile: join(dir, 'news.json'), feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    now: () => time, ttlMs: 300_000, minRefreshMs: 0,
+    fetchImpl: async () => {
+      if (hold) await held.promise;
+      return new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>Cached headline</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/></item></channel></rss>`);
+    },
+  });
+  t.after(() => { held.resolve(); service.stop?.(); });
+  assert.equal((await service.getNews()).articles[0].title, 'Cached headline');
+  hold = true;
+  time += 60 * 60 * 1000 + 1;
+  const server = createAppServer({ service });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const pending = fetch(`http://127.0.0.1:${server.address().port}/api/news`).then(response => response.json());
+  const body = await Promise.race([
+    pending,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('/api/news waited after one hour idle')), 500)),
+  ]);
+  assert.equal(body.articles[0].title, 'Cached headline');
+  held.resolve();
+  await service.getNews();
+});
+
+test('/api/news?refresh=1 returns the cache without waiting on the publisher fetch', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nfs-force-cache-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let time = Date.parse('2026-12-26T06:00:00Z');
+  const held = Promise.withResolvers();
+  let hold = false;
+  const service = createNewsService({
+    cacheFile: join(dir, 'news.json'), feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    now: () => time, ttlMs: 60_000, minRefreshMs: 0,
+    fetchImpl: async () => {
+      if (hold) await held.promise;
+      return new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>Cached headline</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/></item></channel></rss>`);
+    },
+  });
+  t.after(() => { held.resolve(); service.stop?.(); });
+  assert.equal((await service.getNews()).articles[0].title, 'Cached headline');
+  hold = true; time += 31_000;
+  const server = createAppServer({ service });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const pending = fetch(`http://127.0.0.1:${server.address().port}/api/news?refresh=1`).then(response => response.json());
+  const body = await Promise.race([
+    pending,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('refresh=1 waited on the held fetch')), 500)),
+  ]);
+  assert.equal(body.articles[0].title, 'Cached headline');
+  held.resolve();
+  await service.getNews();
+});
+
 test('snapshots are reused, manual refresh is throttled, and stale articles expire', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'nfs-retention-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
