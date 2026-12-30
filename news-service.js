@@ -147,7 +147,7 @@ function isPublicIp(address) {
 }
 
 // Article links come from the feed catalog, but a poisoned item must not reach loopback or cloud metadata.
-async function blockedTarget(value) {
+export async function blockedTarget(value) {
   let url;
   try { url = new URL(value); } catch { return true; }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return true;

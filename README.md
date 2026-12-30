@@ -163,7 +163,8 @@ Do not expose tenant messages through the public RSS API or cache.
 
 ## Caching and Safety
 
-- Feed URLs come from a fixed server-side allowlist; requests cannot supply source URLs or turn the service into a proxy.
+- Feed URLs come from a fixed server-side allowlist; callers cannot supply feed URLs.
+- Newsroom cards load publisher pictures through `GET /api/news-image?src=&w=`. `src` must be an `imageUrl` on the current news snapshot. The server reuses the article-image private-IP and redirect checks, follows at most four hops, rejects non-image types, caps the download at 5,000,000 bytes, and returns a WebP no wider than `w` (`224`, `296`, or `960`) with `Cache-Control: public, max-age=86400`.
 - Feeds are fetched with at most eight concurrent requests, an eight-second per-feed timeout, a 24-second refresh deadline, and a 3,000,000-byte decompressed body limit. The CISA feed has a 10,000,000-byte limit, set in `sources.js`.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
@@ -177,7 +178,7 @@ Do not expose tenant messages through the public RSS API or cache.
 - `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. `refresh=1` responses use `no-store`; browser news/search requests revalidate cached query responses so a manual refresh cannot be followed by an older cached filter page. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
 - Static assets are read, hashed, and precompressed once at startup. Module imports include dependency hashes, so browsers do not mix versions after a deploy. Dynamic text responses use asynchronous Brotli/gzip with a bounded compression cache and ETags.
 - `sitemap.xml` and `robots.txt` use `no-cache` so new posts and tags show up without waiting out a long cache.
-- Only the documented page routes, `/api/news`, `/api/search`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.
+- Only the documented page routes, `/api/news`, `/api/search`, `/api/news-image`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.
 - The Content Security Policy is enforced. Images may load from any HTTPS host because publishers change image hosts without notice; scripts, connections, and other resources stay limited to this site and its analytics server.
 - Feed strings are plain text, not trusted markup. Frontend consumers should render them with text APIs, not `innerHTML`.
 
@@ -189,6 +190,7 @@ This project is intended for a single local process or private preview, not a ha
 |---|---|
 | `server.js` | HTTP route allowlist and app lifecycle |
 | `news-service.js` | Bounded RSS ingestion, coalescing, disk cache, freshness and retention |
+| `news-image.js` | Same-origin news card image resize, allow-list, and cache |
 | `news-archive.js` / `news-data-dir.js` | 4-week rolling archive and writable `NEWS_DATA_DIR` fallback |
 | `news-api.js` | Query validation, paging, full-catalog counts, compact search |
 | `docker-entrypoint.js` | Prepare the data directory as root, then drop to `node` |

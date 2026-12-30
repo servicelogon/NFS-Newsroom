@@ -11,6 +11,7 @@ import { newsroomShell } from './newsroom-shell.js';
 import { newsQuery, newsPage, headlineSearch } from './news-api.js';
 import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
+import { createNewsImageProxy, newsImageAllowList, newsImageQuery } from './news-image.js';
 import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, aboutPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, SHARE_IMAGES, RETIRED_TAGS, normalizeOrigin } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -18,9 +19,10 @@ const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf
 const NEWSROOM_DESCRIPTION = 'A considered view of cloud and identity security news, linked to the original reporting.';
 
 // HTTP handler: GET/HEAD only. Routes are an allow-list — unknown paths 404.
-export function createAppServer({ service = createNewsService(), postsDirectory = join(ROOT, 'content/posts'), siteOrigin = SITE_ORIGIN } = {}) {
+export function createAppServer({ service = createNewsService(), postsDirectory = join(ROOT, 'content/posts'), siteOrigin = SITE_ORIGIN, fetchImpl = fetch } = {}) {
   const origin = normalizeOrigin(siteOrigin);
   const respond = createResponseSender(versionedHtml);
+  const images = createNewsImageProxy({ fetchImpl });
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -50,6 +52,15 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         const snapshot = await service.getNews({ force: options.force, background: true });
         const data = search ? headlineSearch(snapshot, options.query) : newsPage(snapshot, options);
         return await send(200, JSON.stringify(data), 'application/json; charset=utf-8', options.force ? CACHE.error : CACHE.api);
+      }
+      if (url.pathname === '/api/news-image') {
+        let query;
+        try { query = newsImageQuery(url.searchParams); }
+        catch (error) { return await send(400, error.message); }
+        const snapshot = await service.getNews({ background: true });
+        const image = await images.get({ ...query, allowed: newsImageAllowList(snapshot) });
+        if (!image) return await send(404, 'Not found');
+        return await send(200, image.body, image.type, CACHE.newsImage);
       }
       if (['/', '/index.html', '/blog', '/blog/'].includes(url.pathname)) {
         return await html(200, blogPage(await loadPosts(postsDirectory), { origin }));
