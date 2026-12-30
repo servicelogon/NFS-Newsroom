@@ -1,11 +1,14 @@
 // Bounded feed ingestion and a persisted snapshot; HTTP paging lives in news-api.js.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { lookup as dnsLookup } from 'node:dns';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage, sortTime } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
@@ -237,31 +240,133 @@ function isPublicIp(address) {
     if (isIP(mapped) === 4) ip = mapped;
   }
   if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
+    const [a, b, c] = ip.split('.').map(Number);
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
     if (a === 169 && b === 254) return false;
     if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && b === 168) return false;
     if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    if (a === 198 && b === 51 && c === 100) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
     return true;
   }
-  if (ip === '::1' || ip === '::') return false;
-  if (ip.startsWith('fe80') || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('ff')) return false;
-  return isIP(ip) === 6;
+  if (isIP(ip) !== 6) return false;
+  const parts = parseIpv6(ip);
+  if (!parts) return false;
+  if (parts.every(part => part === 0) || (parts.slice(0, 7).every(part => part === 0) && parts[7] === 1)) return false;
+  if ((parts[0] & 0xffc0) === 0xfe80 || (parts[0] & 0xffc0) === 0xfec0) return false;
+  if ((parts[0] & 0xfe00) === 0xfc00 || (parts[0] & 0xff00) === 0xff00) return false;
+  if (parts[0] === 0x2001 && parts[1] === 0x0db8) return false;
+  const embedded = embeddedIpv4(parts);
+  if (embedded) return isPublicIp(embedded);
+  return true;
+}
+
+function parseIpv6(ip) {
+  const [head, tail] = ip.split('::');
+  const expand = parts => {
+    const out = [];
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.includes('.')) {
+        const octets = part.split('.').map(Number);
+        if (octets.length !== 4 || octets.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return null;
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+      } else {
+        const value = Number.parseInt(part, 16);
+        if (!Number.isInteger(value)) return null;
+        out.push(value);
+      }
+    }
+    return out;
+  };
+  const left = expand(head ? head.split(':') : []);
+  const right = expand(ip.includes('::') && tail ? tail.split(':') : []);
+  if (!left || !right) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 0 || (!ip.includes('::') && missing !== 0)) return null;
+  return [...left, ...Array(ip.includes('::') ? missing : 0).fill(0), ...right];
+}
+
+function embeddedIpv4(parts) {
+  const ipv4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  if (parts.slice(0, 5).every(part => part === 0) && parts[5] === 0xffff) return ipv4(parts[6], parts[7]);
+  if (parts.slice(0, 6).every(part => part === 0)) return ipv4(parts[6], parts[7]);
+  if (parts[0] === 0x64 && parts[1] === 0xff9b && parts.slice(2, 6).every(part => part === 0)) return ipv4(parts[6], parts[7]);
+  if (parts[0] === 0x2002) return ipv4(parts[1], parts[2]);
+  return null;
+}
+
+function allowedPort(url) {
+  const port = url.port ? Number(url.port) : (url.protocol === 'https:' ? 443 : 80);
+  return port === 80 || port === 443;
+}
+
+function targetHost(url) {
+  let host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+  return host;
+}
+
+const pinnedRecords = new AsyncLocalStorage();
+
+export function withPinnedDns(fn) {
+  return pinnedRecords.run(new Map(), fn);
+}
+
+function blockedLookupError() {
+  const error = new Error('Blocked address');
+  error.code = 'ENOTFOUND';
+  return error;
+}
+
+function pinnedLookup(hostname, options, callback) {
+  if (typeof options === 'function') {
+    callback = options;
+    options = {};
+  }
+  const finish = (error, records) => {
+    if (error) return callback(error);
+    if (!records.length || records.some(record => !isPublicIp(record.address))) return callback(blockedLookupError());
+    if (options && typeof options === 'object' && options.all) return callback(null, records);
+    callback(null, records[0].address, records[0].family);
+  };
+  let host = hostname.toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+  if (isIP(host)) {
+    const family = isIP(host);
+    return finish(null, [{ address: host, family }]);
+  }
+  const cached = pinnedRecords.getStore()?.get(host);
+  if (cached) return finish(null, cached);
+  dnsLookup(host, { all: true, verbatim: true }, (error, records) => {
+    if (error) return callback(error);
+    finish(null, records || []);
+  });
+}
+
+const pinnedAgent = new Agent({ connect: { lookup: pinnedLookup } });
+
+export function pinnedFetch(url, options = {}) {
+  return undiciFetch(url, { ...options, dispatcher: pinnedAgent });
 }
 
 // Article links come from the feed catalog, but a poisoned item must not reach loopback or cloud metadata.
-async function blockedTarget(value) {
+export async function blockedTarget(value) {
   let url;
   try { url = new URL(value); } catch { return true; }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return true;
-  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (!allowedPort(url)) return true;
+  const host = targetHost(url);
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || (!host.includes('.') && !isIP(host))) return true;
   if (isIP(host)) return !isPublicIp(host);
   try {
     const records = await lookup(host, { all: true, verbatim: true });
-    if (records.some(record => !isPublicIp(record.address))) return true;
-  } catch { /* Tests inject fetch and may have no resolver. A real socket still has to pass the redirect checks. */ }
+    if (!records.length || records.some(record => !isPublicIp(record.address))) return true;
+    pinnedRecords.getStore()?.set(host, records);
+  } catch { return true; }
   return false;
 }
 
@@ -289,32 +394,35 @@ async function fetchArticleImage(pageUrl, fetchImpl, timeoutMs, budgetSignal) {
   let current = pageUrl;
   for (let hop = 0; hop < 4; hop++) {
     if (budgetSignal.aborted) return null;
-    if (await blockedTarget(current)) return '';
-    if (budgetSignal.aborted) return null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('Article request timed out')), timeoutMs);
-    try {
-      const response = await fetchImpl(current, {
-        signal: AbortSignal.any([controller.signal, budgetSignal]),
-        redirect: 'manual',
-        headers: { 'User-Agent': 'NFSNewsroom/1.0 (article image lookup)', Accept: 'text/html,application/xhtml+xml' },
-      });
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
-        await response.body?.cancel();
-        const location = response.headers.get('location');
-        if (!location) return '';
-        current = new URL(location, current).href;
-        continue;
-      }
-      if (!response.ok || !response.body) {
-        await response.body?.cancel();
-        return response.status === 429 || response.status >= 500 ? null : '';
-      }
-      const html = await readHead(response, 256_000);
-      return pageImage(html, current) || '';
-    } catch {
-      return null;
-    } finally { clearTimeout(timer); }
+    const hopResult = await withPinnedDns(async () => {
+      if (await blockedTarget(current)) return { done: true, value: '' };
+      if (budgetSignal.aborted) return { done: true, value: null };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error('Article request timed out')), timeoutMs);
+      try {
+        const response = await fetchImpl(current, {
+          signal: AbortSignal.any([controller.signal, budgetSignal]),
+          redirect: 'manual',
+          headers: { 'User-Agent': 'NFSNewsroom/1.0 (article image lookup)', Accept: 'text/html,application/xhtml+xml' },
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          await response.body?.cancel();
+          const location = response.headers.get('location');
+          if (!location) return { done: true, value: '' };
+          return { done: false, next: new URL(location, current).href };
+        }
+        if (!response.ok || !response.body) {
+          await response.body?.cancel();
+          return { done: true, value: response.status === 429 || response.status >= 500 ? null : '' };
+        }
+        const html = await readHead(response, 256_000);
+        return { done: true, value: pageImage(html, current) || '' };
+      } catch {
+        return { done: true, value: null };
+      } finally { clearTimeout(timer); }
+    });
+    if (hopResult.done) return hopResult.value;
+    current = hopResult.next;
   }
   return '';
 }
@@ -441,7 +549,7 @@ async function writeAtomic(file, contents) {
 }
 
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
-export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8, parseTimeoutMs = 5_000, parseWorkerUrl = new URL('./news-parse-worker.js', import.meta.url) } = {}) {
+export function createNewsService({ feeds = FEEDS, fetchImpl = pinnedFetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8, parseTimeoutMs = 5_000, parseWorkerUrl = new URL('./news-parse-worker.js', import.meta.url) } = {}) {
   let cache = null, inflight = null, loading = null, pathsReady = false, timer = null, looping = false, stopped = false, refreshAbort = null;
   let resolvedCacheFile = cacheFile || null;
   let resolvedArchiveFile = archiveFile || (cacheFile ? join(dirname(cacheFile), 'news-archive.json') : null);

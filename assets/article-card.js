@@ -8,11 +8,21 @@ const safeUrl = value => {
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 };
+export function cardImage(imageUrl, lead) {
+  const width = lead ? 960 : 296;
+  const height = Math.round(width * 2 / 3);
+  const src = imageUrl.startsWith('/') ? imageUrl : `/api/news-image?src=${encodeURIComponent(imageUrl)}&w=${width}`;
+  return { src, width, height };
+}
+
 function storyMedia(imageUrl, title, lead) {
   const media = document.createElement('div');
   media.className = 'story-media';
   const image = document.createElement('img');
-  image.src = imageUrl;
+  const card = cardImage(imageUrl, lead);
+  image.src = card.src;
+  image.width = card.width;
+  image.height = card.height;
   image.alt = title;
   image.loading = lead ? 'eager' : 'lazy';
   image.decoding = 'async';

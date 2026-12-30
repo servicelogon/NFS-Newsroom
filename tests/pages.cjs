@@ -274,7 +274,7 @@ const path = require('node:path');
     assert.equal(await page.locator('.prose h2').first().evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
     assert.doesNotMatch(await page.locator('.post-heading h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia|Times New Roman/i);
     assert.doesNotMatch(await page.locator('.prose h2').first().evaluate(el => getComputedStyle(el).fontFamily), /Georgia|Times New Roman/i);
-    assert.match(await page.locator('.post-hero img').getAttribute('src'), /^\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}$/);
+    assert.match(await page.locator('.post-hero img').getAttribute('src'), /^\/assets\/blog\/entra-default-settings\.jpg\?v=[a-f0-9]{12}$/);
     assert.equal(await page.locator('.post-hero img').getAttribute('loading'), 'eager');
     assert.ok(await page.locator('.post-hero img').evaluate(img => img.complete && img.naturalWidth > 0));
     assert.equal(await page.locator('.prose img').count(), 3);
@@ -378,8 +378,8 @@ const path = require('node:path');
     assert.equal(targetState.barWidth, '2px');
     assert.equal(targetState.barColor, 'rgb(247, 255, 0)');
     await page.setViewportSize({ width: 320, height: 1000 });
-    for (const anchor of await page.locator('.tool-actions a').all()) {
-      assert.match(await anchor.getAttribute('href'), /^https:\/\//);
+    for (const anchor of await page.locator('.tool-actions a').all()) assert.match(await anchor.getAttribute('href'), /^https:\/\//);
+    for (const anchor of await page.locator('.tool-row a').all()) {
       assert.match(await anchor.getAttribute('rel'), /noopener/);
       assert.equal(await anchor.getAttribute('target'), '_blank');
       assert.match(await anchor.getAttribute('aria-label'), /opens in a new tab/);

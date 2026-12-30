@@ -190,7 +190,7 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.match(tools, /https:\/\/servicelogon.github.io\/entra-auth-flow-visualizer\//);
   assert.match(tools, /https:\/\/github\.com\/servicelogon\/CAP-Evaluator/);
   assert.match(tools, /https:\/\/github\.com\/servicelogon\/entra-auth-flow-visualizer/);
-  assert.match(tools, /<p class="tool-guide"><a href="\/blog\/introducing-ca-gap-evaluator">Read the walkthrough<\/a><\/p>/);
+  assert.match(tools, /<p class="tool-guide"><a href="\/blog\/introducing-ca-gap-evaluator" target="_blank" rel="noopener" aria-label="Read the walkthrough \(opens in a new tab\)">Read the walkthrough<\/a><\/p>/);
   assert.match(tools, /<div class="lookup-code"><span class="lookup-line">xxxxxxxx-xxxx-xxxx<\/span><span class="lookup-line">-xxxx-xxxxxxxxxxxx<\/span><\/div>/);
   assert.match(tools, /"title":"Entra Token Lab","href":"\/tools#entra-token-lab"/);
   assert.match(tools, /aria-label="Hit the trail \(opens in a new tab\)"/);
@@ -663,15 +663,39 @@ test('home, about, newsroom, tools, privacy, and tag pages emit absolute JSON-LD
   assert.equal(posting.url, 'https://nfs.example/blog/published');
 });
 
-test('the Entra defaults post uses the header image, and the AD post does not skip heading levels', async () => {
+test('the AD post does not skip heading levels', async () => {
   const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
-  const entra = posts.find(post => post.slug === 'entra-default-settings-that-you-should-change');
-  assert.equal(entra.image, '/assets/blog/entra-default-settings-header.jpg');
   const ad = posts.find(post => post.slug === 'building-a-secure-agent-for-active-directory-work');
   const levels = [1, ...[...ad.html.matchAll(/<h([1-6])\b/g)].map(match => Number(match[1]))];
   for (let i = 1; i < levels.length; i++) {
     assert.ok(levels[i] <= levels[i - 1] + 1, `heading ${levels[i]} after ${levels[i - 1]}`);
   }
+});
+
+test('the Entra defaults post header, share image, and JSON-LD derive from entra-default-settings.jpg', async t => {
+  const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
+  const entra = posts.find(post => post.slug === 'entra-default-settings-that-you-should-change');
+  assert.equal(entra.image, '/assets/blog/entra-default-settings.jpg');
+  const fromOriginal = /\/assets\/blog\/(?:sized\/)?entra-default-settings(?:-\d+)?\.(?:jpe?g|webp)(?:\?v=[a-f0-9]{12})?$/;
+  const html = postPage(entra, { origin: 'https://nfs.example', posts });
+  assert.match(html, /class="post-hero"><img src="\/assets\/blog\/entra-default-settings\.jpg"/);
+  const og = html.match(/property="og:image" content="([^"]+)"/)[1];
+  assert.match(og, fromOriginal);
+  const posting = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'].find(node => node['@type'] === 'BlogPosting');
+  assert.match(posting.image[0], fromOriginal);
+  const home = blogPage(posts, { origin: 'https://nfs.example' });
+  assert.match(home, /<a class="note-media" href="\/blog\/entra-default-settings-that-you-should-change"[^>]*><img src="\/assets\/blog\/entra-default-settings\.jpg"/);
+  const server = createAppServer({ siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const served = await (await fetch(`${base}/blog/entra-default-settings-that-you-should-change`)).text();
+  const servedOg = served.match(/property="og:image" content="([^"]+)"/)[1];
+  assert.match(servedOg, fromOriginal);
+  const servedPosting = JSON.parse(served.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'].find(node => node['@type'] === 'BlogPosting');
+  assert.match(servedPosting.image[0], fromOriginal);
+  const servedHome = await (await fetch(base)).text();
+  assert.match(servedHome, /<a class="note-media" href="\/blog\/entra-default-settings-that-you-should-change"[^>]*><img src="\/assets\/blog\/entra-default-settings\.jpg\?v=[a-f0-9]{12}"/);
 });
 
 test('Railway host redirects to SITE_ORIGIN except for /health', async t => {
