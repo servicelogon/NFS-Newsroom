@@ -14,6 +14,7 @@ const state = {
 };
 let controller, switchMotion = false;
 let requestId = 0;
+let hydrated = false;
 let mobileFiltersOpen = false;
 let queryTimer = 0;
 const viewKey = () => JSON.stringify([state.topic, state.sector, state.microsoftFilter, state.query]);
@@ -236,6 +237,7 @@ function applyEmptyState(root, visibleCount) {
 function renderCards(container, articles) {
   container.setAttribute('aria-busy', String(state.loading));
   if (state.loading && articles.length === 0) {
+    if (!hydrated && container.querySelector(':scope > .story:not(.skeleton-story)')) return;
     container.replaceChildren(...Array.from({ length: 4 }, () => {
       const item = document.createElement('article');
       item.className = 'story skeleton-story';
@@ -398,6 +400,7 @@ async function loadNews({ append = false } = {}) {
     state.frontPage = data.frontPage;
     for (const field of ['sources', 'total', 'totalArticles', 'nextOffset', 'pulseCounts', 'sectorCounts', 'storiesLast24h', 'checkedAt']) state[field] = data[field];
     state.error = '';
+    hydrated = true;
   } catch (error) {
     if (!current.signal.aborted && id === requestId) {
       state.error = `${error.message}${state.stories.length ? ' Showing the last loaded results.' : ''}`;
