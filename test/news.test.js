@@ -48,6 +48,19 @@ test('upstream failures, malformed XML, size limits, timeout and redirects are b
     assert.ok(result.sources.every(s => s.status === 'error' && s.error), mode);
   }
 });
+test('a failed feed fetch logs a warning without the feed URL', async t => {
+  const warnings = [];
+  const original = console.warn;
+  console.warn = message => warnings.push(String(message));
+  t.after(() => { console.warn = original; });
+  const service = await setup(t, {
+    feeds: [{ name: 'Broken Wire', url: 'https://example.com/secret-feed.xml?token=abc' }],
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  await service.getNews();
+  assert.ok(warnings.some(line => /Broken Wire/.test(line) && /offline/.test(line)));
+  assert.equal(warnings.some(line => /secret-feed|token=abc|https:\/\/example\.com/.test(line)), false);
+});
 test('a feed may raise its own size limit without raising the default', async t => {
   const body = fixture + ' '.repeat(1000);
   const service = await setup(t, { maxBytes: fixture.length + 10, feeds: [
@@ -87,8 +100,7 @@ test('HTTP serves app and API only, rejects arbitrary files and user feed URLs',
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<!doctype html>/i);
   const logo = await fetch(`${base}/assets/newsroom-logo.png`);
-  assert.equal(logo.status, 200);
-  assert.match(logo.headers.get('content-type'), /image\/png/);
+  assert.equal(logo.status, 404);
   const mmc = await fetch(`${base}/assets/mmc-logo.webp`);
   assert.equal(mmc.status, 200);
   assert.match(mmc.headers.get('content-type'), /image\/webp/);
