@@ -471,13 +471,29 @@ test('page requests get saved stories at once while expired feeds refresh behind
   release.resolve(); await service.getNews();
 });
 
-test('capFeedXml truncates long CDATA before HTML stripping', async () => {
-  const { capFeedXml, PARSE_TEXT_CAP } = await import('../news-parse-cap.js');
-  const xml = `<rss><description><![CDATA[${'x'.repeat(PARSE_TEXT_CAP + 50)}]]></description></rss>`;
-  const capped = capFeedXml(xml);
-  assert.equal(capped.includes('x'.repeat(PARSE_TEXT_CAP + 1)), false);
-  assert.match(capped, /<!\[CDATA\[x+\]\]>/);
-  assert.ok(capped.length < xml.length);
+test('a description image survives a long content:encoded body', async t => {
+  const encoded = `<p>${'Security researchers published a long technical write-up. '.repeat(180)}</p>`;
+  const xml = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Fixture</title><item><title>Description image hidden</title><link>https://example.com/hidden-desc</link><description><![CDATA[<p><img src="https://cdn.example.com/desc-only.jpg" width="800" height="450"/>Short summary with the story picture.</p>]]></description><content:encoded><![CDATA[${encoded}]]></content:encoded></item></channel></rss>`;
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    imageBudgetMs: 50,
+    fetchImpl: async url => String(url) === 'https://example.com/rss' ? new Response(xml) : new Response('no page', { status: 404 }),
+  });
+  t.after(() => service.stop?.());
+  const snapshot = await service.getNews();
+  assert.equal(snapshot.articles[0].imageUrl, 'https://cdn.example.com/desc-only.jpg');
+});
+
+test('an image after 8000 characters of content:encoded is still used', async t => {
+  const xml = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Fixture</title><item><title>Late image</title><link>https://example.com/late</link><description>Plain summary</description><content:encoded><![CDATA[<p>${'A'.repeat(8200)}<img src="https://cdn.example.com/late.jpg" width="1200" height="800"/></p>]]></content:encoded></item></channel></rss>`;
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    imageBudgetMs: 50,
+    fetchImpl: async url => String(url) === 'https://example.com/rss' ? new Response(xml) : new Response('no page', { status: 404 }),
+  });
+  t.after(() => service.stop?.());
+  const snapshot = await service.getNews();
+  assert.equal(snapshot.articles[0].imageUrl, 'https://cdn.example.com/late.jpg');
 });
 
 test('unclosed img HTML in a feed keeps cached /api/news p95 at or under 200 ms', { timeout: 20000 }, async t => {

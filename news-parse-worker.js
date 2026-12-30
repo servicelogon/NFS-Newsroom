@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { parentPort } from 'node:worker_threads';
 import Parser from 'rss-parser';
-import { PARSE_TEXT_CAP, capFeedXml } from './news-parse-cap.js';
+import { PARSE_TEXT_CAP } from './news-parse-cap.js';
 
 const require = createRequire(import.meta.url);
 const rssUtils = require('rss-parser/lib/utils.js');
@@ -22,10 +22,32 @@ const parser = new Parser({
   },
 });
 
+function firstHtmlImage(html) {
+  const source = String(html || '');
+  const lower = source.toLowerCase();
+  let index = 0;
+  while (index < source.length) {
+    const start = lower.indexOf('<img', index);
+    if (start < 0) return null;
+    const end = source.indexOf('>', start);
+    if (end < 0 || end - start > 2_000) {
+      index = start + 4;
+      continue;
+    }
+    const tag = source.slice(start, end + 1);
+    index = end + 1;
+    if (/\b(?:width|height)=["']1["']|spacer|pixel|tracking|badge/i.test(tag)) continue;
+    const src = tag.match(/\bsrc=["']([^"']+)["']/i);
+    if (src?.[1]) return src[1];
+  }
+  return null;
+}
+
 function slimItem(item) {
   return {
     title: item.title,
     link: item.link,
+    htmlImageUrl: firstHtmlImage(item['content:encoded']) || firstHtmlImage(item.content) || firstHtmlImage(item.summary) || firstHtmlImage(item.description),
     contentSnippet: capText(item.contentSnippet),
     summary: capText(item.summary),
     content: capText(item.content),
@@ -44,7 +66,7 @@ function slimItem(item) {
 if (parentPort) {
   parentPort.on('message', async ({ id, xml }) => {
     try {
-      const parsed = await parser.parseString(capFeedXml(xml));
+      const parsed = await parser.parseString(xml);
       const items = Array.isArray(parsed.items) ? parsed.items.slice(0, 500).map(slimItem) : parsed.items;
       parentPort.postMessage({ id, parsed: { items } });
     } catch (error) {

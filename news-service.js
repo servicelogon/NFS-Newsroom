@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { capFeedXml } from './news-parse-cap.js';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage, sortTime } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
@@ -65,11 +64,30 @@ function mediaCandidate(node) {
 }
 
 function htmlImage(html) {
-  for (const match of String(html || '').slice(0, 8_000).matchAll(/<img\b[^>]*>/gi)) {
-    const tag = match[0];
+  const source = String(html || '');
+  const lower = source.toLowerCase();
+  let index = 0;
+  while (index < source.length) {
+    const start = lower.indexOf('<img', index);
+    if (start < 0) return null;
+    const end = source.indexOf('>', start);
+    if (end < 0 || end - start > 2_000) {
+      index = start + 4;
+      continue;
+    }
+    const tag = source.slice(start, end + 1);
+    index = end + 1;
     if (/\b(?:width|height)=["']1["']|spacer|pixel|tracking|badge/i.test(tag)) continue;
     const src = tag.match(/\bsrc=["']([^"']+)["']/i);
     const url = src && cleanUrl(src[1]);
+    if (url) return url;
+  }
+  return null;
+}
+
+function itemHtmlImage(item) {
+  for (const html of [item.htmlImageUrl, item['content:encoded'], item.content, item.summary, item.description]) {
+    const url = typeof html === 'string' && /^https?:/i.test(html) ? cleanUrl(html) : htmlImage(html);
     if (url) return url;
   }
   return null;
@@ -330,7 +348,7 @@ function imageUrl(item) {
     item.image?.url || (typeof item.image === 'string' ? item.image : null),
   ].map(cleanUrl).find(Boolean);
   if (tagged) return httpsRecordImage(tagged);
-  return httpsRecordImage(htmlImage([item['content:encoded'], item.content, item.summary, item.description].filter(Boolean).join('\n')));
+  return httpsRecordImage(itemHtmlImage(item));
 }
 
 // Drop items without a safe URL or title. Id is a short hash of the canonical URL.
@@ -386,8 +404,7 @@ async function fetchFeed(url, fetchImpl, timeoutMs, maxBytes, refreshSignal, par
         chunks.push(Buffer.from(value));
       }
     } finally { reader.releaseLock(); }
-    const xml = capFeedXml(Buffer.concat(chunks).toString('utf8'));
-    await yieldLoop();
+    const xml = Buffer.concat(chunks).toString('utf8');
     return await parseFeedXml(xml, parseWorkerUrl, parseTimeoutMs);
   } finally { clearTimeout(timer); }
 }
