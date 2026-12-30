@@ -43,6 +43,16 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', event => {
+        window.__cspViolations.push({
+          directive: event.violatedDirective,
+          blocked: event.blockedURI,
+          sample: event.sample || '',
+        });
+      });
+    });
     await page.route('https://example.com/advisory.jpg', route => route.fulfill({ path: 'test/fixtures/publisher-image.svg', contentType: 'image/svg+xml' }));
     await page.goto(base + '/newsroom');
     await expect(page.locator('#feed .skeleton-story')).toHaveCount(4);
@@ -754,6 +764,7 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#feed > .story')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Front page' })).toHaveCount(0);
     assert.deepEqual(errors, []);
+    assert.deepEqual(await page.evaluate(() => window.__cspViolations || []), [], 'newsroom CSP violations');
     console.log('Newsroom paging, rounded category & sector filters, full-catalog search, mobile order, focus, Microsoft filters, globe, watch, and recovery checks passed.');
   } finally {
     release?.();

@@ -19,10 +19,11 @@ test('field note labels use a vivid category color and the title hover matches t
   const dir = await directory(t);
   await writeFile(join(dir, 'note.md'), source('Entra note', '2026-10-29', 'tags:\n  - Entra\n  - Security\n  - Microsoft\n'));
   const html = blogPage(await loadPosts(dir));
-  assert.match(html, /style="--topic-color:#a855f7"/);
-  assert.match(html, /style="--tag-color:#a855f7"[^>]*>Entra</);
-  assert.match(html, /style="--tag-color:#10b981"[^>]*>Security</);
-  assert.match(html, /style="--tag-color:#6366f1"[^>]*>Microsoft</);
+  assert.match(html, /data-topic-color="#a855f7"/);
+  assert.match(html, /data-tag-color="#a855f7"[^>]*>Entra</);
+  assert.match(html, /data-tag-color="#10b981"[^>]*>Security</);
+  assert.match(html, /data-tag-color="#6366f1"[^>]*>Microsoft</);
+  assert.doesNotMatch(html, /\sstyle="/);
   assert.doesNotMatch(html, /#b7d4f2|#d4c6f2|#f2c6c6/);
 });
 test('posts load newest first, support Markdown, and reflect folder edits without a restart', async t => {
@@ -210,7 +211,11 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.equal(privacy.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(privacy.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(privacy.headers.get('content-security-policy-report-only'), null);
-  assert.equal(privacy.headers.get('content-security-policy'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  assert.equal(privacy.headers.get('content-security-policy'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  assert.doesNotMatch(privacy.headers.get('content-security-policy'), /unsafe-inline/);
+  assert.doesNotMatch(newsroom, /\sstyle="|<style[\s>]/);
+  assert.match(newsroom, /data-topic-color="#3b82f6"/);
+  assert.match(newsroom, /<noscript>/);
   const privacyHtml = await privacy.text();
   assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
   assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
@@ -268,9 +273,10 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
   const home = await (await fetch(base)).text();
-  assert.match(home, /<a class="tag" style="--tag-color:#a855f7" href="\/blog\/tag\/identity">Identity<\/a>/);
-  assert.match(home, /<a class="tag" style="--tag-color:#3b82f6" href="\/blog\/tag\/cloud-security">Cloud Security<\/a>/);
-  assert.match(home, /<a class="tag" style="--tag-color:#6366f1" href="\/blog\/tag\/script">&lt;script&gt;<\/a>/);
+  assert.match(home, /<a class="tag" data-tag-color="#a855f7" href="\/blog\/tag\/identity">Identity<\/a>/);
+  assert.match(home, /<a class="tag" data-tag-color="#3b82f6" href="\/blog\/tag\/cloud-security">Cloud Security<\/a>/);
+  assert.match(home, /<a class="tag" data-tag-color="#6366f1" href="\/blog\/tag\/script">&lt;script&gt;<\/a>/);
+  assert.doesNotMatch(home, /\sstyle="/);
   assert.doesNotMatch(home, /<a class="tag"[^>]*>\s*<script>/);
   assert.match(home, /rel="canonical" href="https:\/\/nfs\.example\/"/);
   assert.match(home, /rel="icon" href="\/favicon\.ico" sizes="any"/);
@@ -283,6 +289,8 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.equal((await fetch(base)).headers.get('cache-control'), 'no-cache');
   const post = await (await fetch(base + '/blog/published')).text();
   assert.match(post, /<ul class="post-tags">.*href="\/blog\/tag\/identity"/s);
+  assert.match(post, /data-tag-color="#a855f7"/);
+  assert.doesNotMatch(post, /\sstyle="/);
   assert.match(post, /property="og:type" content="article"/);
   assert.match(post, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}"/);
   assert.match(post, /rel="canonical" href="https:\/\/nfs\.example\/blog\/published"/);
@@ -595,4 +603,17 @@ test('blog lists send sized copies, and an image without copies falls back to th
   assert.doesNotMatch(lead, /loading="lazy"/);
   assert.match(row, /loading="lazy".*width="1024" height="682" srcset="[^"]*byod-hero-320\.webp 320w.*sizes="[^"]*148px"/);
   assert.equal(added, '<img src="/assets/blog/not-sized-yet.jpg" alt="" loading="lazy" decoding="async">');
+});
+
+test('stylesheets map tag and topic color data attributes onto the existing custom properties', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { TOPICS, categoryColor } = await import('../assets/news-topics.js');
+  const css = await readFile(new URL('../assets/site.css', import.meta.url), 'utf8');
+  const newsroomCss = await readFile(new URL('../assets/newsroom.css', import.meta.url), 'utf8');
+  const colors = new Set([...TOPICS.map(topic => topic.color), categoryColor('UnknownLabelXYZ'), categoryColor('')]);
+  for (const hex of colors) {
+    assert.match(css, new RegExp(`\\[data-tag-color="${hex}"\\][^}]*--tag-color:${hex}`));
+    assert.match(css, new RegExp(`\\[data-topic-color="${hex}"\\][^}]*--topic-color:${hex}`));
+  }
+  assert.match(newsroomCss, /@media\s*\(scripting:\s*none\)\s*\{[^}]*#coverage-pulse[^}]*#feed[^}]*display:\s*none/);
 });

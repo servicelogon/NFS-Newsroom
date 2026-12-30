@@ -755,7 +755,7 @@ function tagChips(post) {
     const slug = tagSlug(label);
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
-    items.push(`<li><a class="tag" style="--tag-color:${categoryColor(label)}" href="/blog/tag/${slug}">${escapeHtml(label)}</a></li>`);
+    items.push(`<li><a class="tag" data-tag-color="${categoryColor(label)}" href="/blog/tag/${slug}">${escapeHtml(label)}</a></li>`);
   }
   return items.length ? `<ul class="post-tags">${items.join('')}</ul>` : '';
 }
@@ -767,7 +767,7 @@ const noteMedia = (post, lead) => post.image
 // Newest note is a featured image and deck. The rest are dated rows with a thumbnail.
 const noteRow = (post, { latest = false } = {}) => {
   const color = post.tags?.[0] ? categoryColor(post.tags[0]) : '';
-  return `<article class="note-row post-tile${latest ? ' is-lead' : ''}"${color ? ` style="--topic-color:${color}"` : ''}>${noteMedia(post, latest)}<div class="note-copy"><time datetime="${post.date}">${dateLabel(post.date)}</time><h2${latest ? ' id="featured-title"' : ''}><a href="/blog/${post.slug}">${escapeHtml(post.title)}</a></h2>${latest ? `<p class="note-deck">${escapeHtml(post.description)}</p>` : ''}${tagChips(post)}</div></article>`;
+  return `<article class="note-row post-tile${latest ? ' is-lead' : ''}"${color ? ` data-topic-color="${color}"` : ''}>${noteMedia(post, latest)}<div class="note-copy"><time datetime="${post.date}">${dateLabel(post.date)}</time><h2${latest ? ' id="featured-title"' : ''}><a href="/blog/${post.slug}">${escapeHtml(post.title)}</a></h2>${latest ? `<p class="note-deck">${escapeHtml(post.description)}</p>` : ''}${tagChips(post)}</div></article>`;
 };
 
 // ---------------------------------------------------------------------------

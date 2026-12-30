@@ -78,6 +78,24 @@
 .note-row.is-lead h2 { margin:10px 0 0; font:400 clamp(32px,3.5vw,52px)/1.05 var(--sans); letter-spacing:-.03em; }
 .note-row.is-lead .post-tags { justify-content:flex-start; margin-top:16px; }
 .tag { padding:0; border:0; border-radius:0; font-size:13px; color:var(--muted); background:transparent; }
+[data-tag-color="#84cc16"] { --tag-color:#84cc16; }
+[data-tag-color="#3b82f6"] { --tag-color:#3b82f6; }
+[data-tag-color="#a855f7"] { --tag-color:#a855f7; }
+[data-tag-color="#06b6d4"] { --tag-color:#06b6d4; }
+[data-tag-color="#ef4444"] { --tag-color:#ef4444; }
+[data-tag-color="#f97316"] { --tag-color:#f97316; }
+[data-tag-color="#ec4899"] { --tag-color:#ec4899; }
+[data-tag-color="#10b981"] { --tag-color:#10b981; }
+[data-tag-color="#6366f1"] { --tag-color:#6366f1; }
+[data-topic-color="#84cc16"] { --topic-color:#84cc16; }
+[data-topic-color="#3b82f6"] { --topic-color:#3b82f6; }
+[data-topic-color="#a855f7"] { --topic-color:#a855f7; }
+[data-topic-color="#06b6d4"] { --topic-color:#06b6d4; }
+[data-topic-color="#ef4444"] { --topic-color:#ef4444; }
+[data-topic-color="#f97316"] { --topic-color:#f97316; }
+[data-topic-color="#ec4899"] { --topic-color:#ec4899; }
+[data-topic-color="#10b981"] { --topic-color:#10b981; }
+[data-topic-color="#6366f1"] { --topic-color:#6366f1; }
 .post-tags { display:flex; flex-wrap:wrap; gap:6px 14px; margin:12px 0 0; padding:0; list-style:none; }
 .post-tags li { margin:0; padding:0; }
 .publication .post-tags a.tag { white-space:nowrap; padding:0; font-size:13px; color:color-mix(in srgb,var(--muted) 80%,var(--bg)); border:0; background:transparent; transition:color .15s ease; }

@@ -28,9 +28,9 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
     // tracker.js and /api answer directly, so the paths are enforced. img-src
     // allows any https host: publishers change image hosts without notice, and
     // a post may use any https image.
-    // style-src 'unsafe-inline' covers tag and topic color attributes. The
-    // search index is type="application/json", not an executable script.
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+    // Tag and topic colors come from data attributes mapped in site.css.
+    // The search index is type="application/json", not an executable script.
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
     const send = (status, body, type, cacheControl, asset) => respond(req, res, status, body, type, cacheControl, asset);
     const html = (status, body) => send(status, body, 'text/html; charset=utf-8', status === 200 ? CACHE.html : CACHE.error);
     try {
