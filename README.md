@@ -107,7 +107,6 @@ Backend tests cover pagination, query bounds, full-catalog search, refresh throt
 | `offset` | Integer 0–100000; default 0 |
 | `limit` | Integer 1–100; default 40 |
 | `microsoftFilter` | `all` (default), `news`, `message-center`; used with the Microsoft topic |
-| `refresh` | `1` starts a publisher refresh without waiting for it; shared requests coalesce and refreshes are limited to once every 30 seconds |
 
 Unknown, repeated, or invalid parameters return HTTP 400. Callers cannot supply feed URLs. Filtered paging preserves access to the full catalog without downloading thousands of advisory records on initial load.
 
@@ -168,13 +167,13 @@ Do not expose tenant messages through the public RSS API or cache.
 - Redirects are rejected rather than followed to unreviewed destinations.
 - `news.json` in `NEWS_DATA_DIR` (default `.cache`) persists successful source articles and failures with a five-minute TTL, including error results to avoid hammering blocked publishers.
 - `news-archive.json` in the same directory keeps a 4-week rolling archive keyed by canonical URL, with `firstSeenAt`, `lastSeenAt`, and persisted `imageUrl`. Stories still present in the current live batches are never pruned. Archived-only items reuse stored images and do not trigger new Open Graph lookups.
-- Page requests do not wait for publishers. When a snapshot exists, `/api/news` and `/api/search` return it immediately, including after a long idle period and while `refresh=1` starts a publisher refresh. A background timer refreshes feeds on the five-minute TTL. Overlapping refreshes share one in-flight fetch. A cold start with no saved snapshot still waits for the first refresh.
+- Page requests do not wait for publishers. When a snapshot exists, `/api/news` and `/api/search` return it immediately, including after a long idle period. A background timer refreshes feeds on the five-minute TTL. Overlapping refreshes share one in-flight fetch. A cold start with no saved snapshot still waits for the first refresh.
 - Failed refreshes keep source-specific articles for seven days from the last successful collection; the next refresh drops expired live data. Archived stories remain available to paging and search until `lastSeenAt` is older than 28 days. Cached stories and unavailable publishers are visibly labeled.
 - Front-page selection, coverage pulse, and last-24-hour counts stay focused on the current live catalog.
 - Cache and archive writes are atomic (`0600`); absent or invalid JSON causes a cold start or an empty archive.
 - HTML pages use `Cache-Control: no-cache`, so a refresh shows new and edited posts. Missing pages and other errors use `no-store`.
 - Stylesheets, scripts, and images are served with a content hash in the query string (`/assets/site.css?v=<hash>`). A matching hash uses `public, max-age=31536000, immutable`. The same file without that hash uses `public, max-age=300`, so an unversioned URL cannot stay cached for a year.
-- `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. `refresh=1` responses use `no-store`; browser news/search requests revalidate cached query responses so a manual refresh cannot be followed by an older cached filter page. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
+- `GET /api/news` and `/api/search` success responses use `public, max-age=60, stale-while-revalidate=300`. Each bounded query has its own URL. Browser news/search requests revalidate cached query responses. Query errors, `/health`, and `405`/`500` responses use `no-store` and are not stored as a public representation.
 - Static assets are read, hashed, and precompressed once at startup. Module imports include dependency hashes, so browsers do not mix versions after a deploy. Dynamic text responses use asynchronous Brotli/gzip with a bounded compression cache and ETags.
 - `sitemap.xml` and `robots.txt` use `no-cache` so new posts and tags show up without waiting out a long cache.
 - Only the documented page routes, `/api/news`, `/api/search`, `/health`, `/sitemap.xml`, `/robots.txt`, and explicitly mapped stylesheet, script, and image assets are served. No arbitrary directories, cache files, source files, tests, backup HTML, or repository internals are public.

@@ -437,6 +437,7 @@ export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile,
         }
         return { feedUrl: feed.url, articles, source: { name: feed.name, status: 'ok', checkedAt: new Date(now()).toISOString(), lastSuccessAt: new Date(now()).toISOString() } };
       } catch (err) {
+        console.warn(`Newsroom feed failed for ${feed.name}: ${String(err.message).slice(0, 200)}`);
         // Keep the last good articles for this source rather than emptying the feed.
         const previous = cache?.batches.find(b => b.source.name === feed.name);
         const lastSuccessAt = previous?.source.lastSuccessAt || null;

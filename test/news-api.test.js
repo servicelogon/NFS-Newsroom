@@ -37,9 +37,7 @@ test('bounded pages preserve full coverage, front-page stories, topic counts and
   assert.equal(search.articles[0].summary, undefined);
   assert.equal(search.articles[0].imageUrl, undefined);
   assert.equal((await get('/api/search?query=Story')).articles.length, 20);
-  const refresh = await fetch(base + '/api/news?refresh=1');
-  assert.equal(refresh.headers.get('cache-control'), 'no-store');
-  for (const query of ['limit=101', 'limit=0', 'limit=-1', 'offset=1.2', 'offset=100001', 'topic=bad', 'sector=bad', 'sector=healthcare&sector=finance', 'microsoftFilter=bad', 'refresh=0', 'query=' + 'x'.repeat(201), 'topic=cloud&topic=identity', 'url=https://example.com']) {
+  for (const query of ['limit=101', 'limit=0', 'limit=-1', 'offset=1.2', 'offset=100001', 'topic=bad', 'sector=bad', 'sector=healthcare&sector=finance', 'microsoftFilter=bad', 'refresh=0', 'refresh=1', 'query=' + 'x'.repeat(201), 'topic=cloud&topic=identity', 'url=https://example.com']) {
     const response = await fetch(base + '/api/news?' + query);
     assert.equal(response.status, 400, query);
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -177,34 +175,40 @@ test('/api/news returns the cache on the first request after one hour idle', asy
   await service.getNews();
 });
 
-test('/api/news?refresh=1 returns the cache without waiting on the publisher fetch', async t => {
+test('/api/news returns the cache while an internal refresh is held open', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'nfs-force-cache-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   let time = Date.parse('2026-12-26T06:00:00Z');
   const held = Promise.withResolvers();
+  const fetchStarted = Promise.withResolvers();
   let hold = false;
   const service = createNewsService({
     cacheFile: join(dir, 'news.json'), feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
     now: () => time, ttlMs: 60_000, minRefreshMs: 0,
     fetchImpl: async () => {
-      if (hold) await held.promise;
+      if (hold) { fetchStarted.resolve(); await held.promise; }
       return new Response(`<rss version="2.0"><channel><title>Fixture</title><item><title>Cached headline</title><link>https://example.com/story</link><enclosure url="https://example.com/a.jpg" type="image/jpeg"/></item></channel></rss>`);
     },
   });
   t.after(() => { held.resolve(); service.stop?.(); });
   assert.equal((await service.getNews()).articles[0].title, 'Cached headline');
   hold = true; time += 31_000;
+  const refresh = service.getNews({ force: true });
+  await fetchStarted.promise;
   const server = createAppServer({ service });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const pending = fetch(`http://127.0.0.1:${server.address().port}/api/news?refresh=1`).then(response => response.json());
+  const pending = fetch(`http://127.0.0.1:${server.address().port}/api/news`).then(async response => {
+    assert.equal(response.status, 200);
+    return response.json();
+  });
   const body = await Promise.race([
     pending,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('refresh=1 waited on the held fetch')), 500)),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('/api/news waited on the held internal refresh')), 500)),
   ]);
   assert.equal(body.articles[0].title, 'Cached headline');
   held.resolve();
-  await service.getNews();
+  await refresh;
 });
 
 test('snapshots are reused, manual refresh is throttled, and stale articles expire', async t => {

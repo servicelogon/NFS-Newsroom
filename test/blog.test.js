@@ -147,9 +147,12 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (const path of ['/', '/index.html', '/blog', '/blog/', '/blog/published', '/blog/published/', '/tools', '/tools/', '/newsroom', '/newsroom/', '/favicon.ico', '/assets/favicon.ico', '/assets/favicon-32.png', '/assets/apple-touch-icon.png', '/assets/site.css', '/assets/site.js', '/assets/fonts/geist-latin.woff2', '/assets/fonts/geist-latin-italic.woff2', '/assets/notes-from-the-frontier.png', '/assets/toolbox-wordmark.png', '/assets/new-frontier-security-logo.png', '/assets/mmc-logo.webp', '/assets/blog/entra-default-settings-header.jpg', '/assets/blog/entra-block-legacy-authentication.jpg', '/assets/blog/entra-user-default-permissions.jpg', '/assets/blog/entra-user-consent-settings.jpg', '/assets/blog/evilginx-quickstart-header.webp', '/assets/blog/entra-conditional-access-baselines-header.webp', '/assets/blog/entra-conditional-access-policy-list.webp', '/assets/blog/introducing-ca-gap-evaluator-header.webp', '/assets/blog/ca-gap-evaluator-heatmap.webp']) {
+  for (const path of ['/', '/index.html', '/blog', '/blog/', '/blog/published', '/blog/published/', '/tools', '/tools/', '/newsroom', '/newsroom/', '/favicon.ico', '/assets/favicon.ico', '/assets/favicon-32.png', '/assets/apple-touch-icon.png', '/assets/site.css', '/assets/site.js', '/assets/fonts/geist-latin.woff2', '/assets/fonts/geist-latin-italic.woff2', '/assets/new-frontier-security-logo.png', '/assets/mmc-logo.webp', '/assets/blog/entra-default-settings-header.jpg', '/assets/blog/entra-block-legacy-authentication.jpg', '/assets/blog/entra-user-default-permissions.jpg', '/assets/blog/entra-user-consent-settings.jpg', '/assets/blog/evilginx-quickstart-header.webp', '/assets/blog/entra-conditional-access-baselines-header.webp', '/assets/blog/entra-conditional-access-policy-list.webp', '/assets/blog/introducing-ca-gap-evaluator-header.webp', '/assets/blog/ca-gap-evaluator-heatmap.webp']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 200, path);
+  }
+  for (const path of ['/assets/newsroom-logo.png', '/assets/toolbox-wordmark.png', '/assets/nfs-footer-mark.png', '/assets/notes-from-the-frontier.png']) {
+    assert.equal((await fetch(base + path)).status, 404, path);
   }
   const home = await (await fetch(base)).text();
   assert.match(home, /href="\/blog\/published"/);
@@ -211,6 +214,10 @@ test('HTTP serves blog, post, tools, newsroom and assets; drafts and arbitrary f
   assert.equal(privacy.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(privacy.headers.get('content-security-policy-report-only'), null);
   assert.equal(privacy.headers.get('content-security-policy'), "default-src 'self'; script-src 'self' https://ackee-production-ebbc1874.up.railway.app/tracker.js; connect-src 'self' https://ackee-production-ebbc1874.up.railway.app/api; img-src 'self' https:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'");
+  assert.equal(privacy.headers.get('strict-transport-security'), 'max-age=86400');
+  assert.equal(privacy.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=(), payment=()');
+  assert.equal(privacy.headers.get('cross-origin-opener-policy'), 'same-origin');
+  assert.equal(privacy.headers.get('cross-origin-resource-policy'), 'same-origin');
   const privacyHtml = await privacy.text();
   assert.match(privacyHtml, /This site uses cookieless, self-hosted Ackee analytics\. It records page URLs and referrers\. Ackee doesn't store IP addresses or other personal identifiable information\. Those records are stored on the site's own infrastructure\./);
   assert.doesNotMatch(privacyHtml, /basic device and browser info|no personal data/);
@@ -257,7 +264,8 @@ function rawGet(url, headers = {}) {
   });
 }
 test('tag pages, sitemap, social tags, and cache headers', async t => {
-  assert.match(SITE_ORIGIN, /^$|^https?:\/\/[^/]+$/);
+  if (process.env.NODE_ENV === 'production') assert.match(SITE_ORIGIN, /^https:\/\/[^/]+$/);
+  else assert.match(SITE_ORIGIN, /^$|^https?:\/\/[^/]+$/);
   const dir = await directory(t);
   await writeFile(join(dir, 'published.md'), source('Published', '2026-09-14', 'tags:\n  - Identity\n  - Cloud Security\nimage: /assets/blog/entra-default-settings-header.jpg\nimageAlt: Header\n'));
   await writeFile(join(dir, 'notes.md'), source('Notes', '2026-09-01', 'tags: [Notes]\n'));
@@ -278,13 +286,13 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(home, /rel="apple-touch-icon" sizes="180x180" href="\/assets\/apple-touch-icon\.png\?v=[a-f0-9]{12}"/);
   assert.match(home, /class="brand-logo" src="\/assets\/new-frontier-security-logo\.png\?v=[a-f0-9]{12}" width="837" height="349"/);
   assert.doesNotMatch(home, /theme-toggle|theme\.js|Switch to light mode|data-theme/);
-  assert.match(home, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}"/);
+  assert.match(home, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/sized\/entra-default-settings-header-1400\.webp\?v=[a-f0-9]{12}"/);
   assert.match(home, /name="twitter:card" content="summary_large_image"/);
   assert.equal((await fetch(base)).headers.get('cache-control'), 'no-cache');
   const post = await (await fetch(base + '/blog/published')).text();
   assert.match(post, /<ul class="post-tags">.*href="\/blog\/tag\/identity"/s);
   assert.match(post, /property="og:type" content="article"/);
-  assert.match(post, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}"/);
+  assert.match(post, /property="og:image" content="https:\/\/nfs\.example\/assets\/blog\/sized\/entra-default-settings-header-1400\.webp\?v=[a-f0-9]{12}"/);
   assert.match(post, /rel="canonical" href="https:\/\/nfs\.example\/blog\/published"/);
   assert.match(post, /rel="alternate" type="application\/rss\+xml" title="Notes from the Frontier" href="https:\/\/nfs\.example\/blog\/feed\.xml"/);
   assert.match(post, /<time datetime="2026-09-14">September 14, 2026<\/time>/);
@@ -349,11 +357,18 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   assert.match(feed.headers.get('content-type'), /rss\+xml/);
   assert.equal(feed.headers.get('cache-control'), 'no-cache');
   const rss = await feed.text();
-  assert.match(rss, /<rss version="2.0">/);
+  assert.match(rss, /<rss version="2.0" xmlns:atom="http:\/\/www.w3.org\/2005\/Atom">/);
+  assert.match(rss, /<atom:link href="https:\/\/nfs\.example\/blog\/feed\.xml" rel="self" type="application\/rss\+xml"\/>/);
+  assert.match(rss, /<lastBuildDate>[^<]+<\/lastBuildDate>/);
   assert.match(rss, /<title>Published<\/title>/);
   assert.match(rss, /<link>https:\/\/nfs\.example\/blog\/published<\/link>/);
   assert.match(rss, /<pubDate>[^<]*14 Sep 2026/);
+  assert.match(rss, /<enclosure url="https:\/\/nfs\.example\/assets\/blog\/sized\/entra-default-settings-header-1400\.webp" length="\d+" type="image\/webp"\/>/);
   assert.doesNotMatch(rss, /Draft|Secret/);
+  const feedBr = await rawGet(base + '/blog/feed.xml', { 'Accept-Encoding': 'br' });
+  assert.equal(feedBr.status, 200);
+  assert.equal(feedBr.headers['content-encoding'], 'br');
+  assert.match(brotliDecompressSync(feedBr.body).toString('utf8'), /<atom:link /);
   assert.doesNotMatch(await (await fetch(base + '/newsroom')).text(), /\/blog\/feed\.xml/);
   const cssHref = home.match(/\/assets\/site\.css\?v=([a-f0-9]{12})/);
   assert.ok(cssHref);
@@ -383,7 +398,7 @@ test('tag pages, sitemap, social tags, and cache headers', async t => {
   const brotli = await rawGet(base + '/', { 'Accept-Encoding': 'br' });
   assert.equal(brotli.headers['content-encoding'], 'br');
   assert.match(brotliDecompressSync(brotli.body).toString('utf8'), /Identity/);
-  const image = await rawGet(base + '/assets/newsroom-logo.png', { 'Accept-Encoding': 'gzip, br' });
+  const image = await rawGet(base + '/assets/new-frontier-security-logo.png', { 'Accept-Encoding': 'gzip, br' });
   assert.equal(image.headers['content-encoding'], undefined);
   assert.match(image.headers['content-type'], /image\/png/);
   const api = await fetch(base + '/api/news');
@@ -474,12 +489,13 @@ test('posts name the author and carry article data', async () => {
   const post = parsePost(source('A </script> title', '2026-09-14', 'author: Nate Hess\ntags: [Identity]\nimage: /assets/blog/byod-hero.jpg\n'), 'a-title');
   const html = postPage(post, { origin: 'https://nfs.example' });
   const json = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1];
-  const data = JSON.parse(json);
-  assert.equal(data['@type'], 'BlogPosting');
+  const parsed = JSON.parse(json);
+  const data = (parsed['@graph'] || [parsed]).find(node => node['@type'] === 'BlogPosting');
   assert.equal(data.headline, 'A </script> title');
   assert.equal(data.datePublished, '2026-09-14');
   assert.equal(data.url, 'https://nfs.example/blog/a-title');
-  assert.deepEqual(data.image, ['https://nfs.example/assets/blog/byod-hero.jpg']);
+  assert.deepEqual(data.image, ['https://nfs.example/assets/blog/sized/byod-hero-960.webp']);
+  assert.equal(data.dateModified, '2026-09-14');
   assert.equal(data.author.url, 'https://nfs.example/about');
   assert.match(html, /By <a href="\/about" rel="author">Nate Hess<\/a>/);
   const guest = postPage(parsePost(source('Guest', '2026-09-14', 'author: Someone Else\n'), 'guest'), {});
@@ -595,4 +611,96 @@ test('blog lists send sized copies, and an image without copies falls back to th
   assert.doesNotMatch(lead, /loading="lazy"/);
   assert.match(row, /loading="lazy".*width="1024" height="682" srcset="[^"]*byod-hero-320\.webp 320w.*sizes="[^"]*148px"/);
   assert.equal(added, '<img src="/assets/blog/not-sized-yet.jpg" alt="" loading="lazy" decoding="async">');
+});
+
+test('security.txt is plain text with a contact URL and an expiry about a year out', async t => {
+  const server = createAppServer({ service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/.well-known/security.txt`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/plain/);
+  const body = await response.text();
+  assert.match(body, /^Contact: https:\/\/github\.com\/servicelogon\/NFS-Newsroom\/security\/advisories\/new$/m);
+  const expires = body.match(/^Expires: (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)$/m);
+  assert.ok(expires, body);
+  const delta = Date.parse(expires[1]) - Date.now();
+  assert.ok(delta > 300 * 24 * 60 * 60 * 1000 && delta < 400 * 24 * 60 * 60 * 1000, expires[1]);
+});
+
+test('home, about, newsroom, tools, privacy, and tag pages emit absolute JSON-LD and breadcrumbs', async t => {
+  const dir = await directory(t);
+  await writeFile(join(dir, 'published.md'), source('Published', '2026-09-14', 'tags:\n  - Identity\nupdated: 2026-10-01\nimage: /assets/blog/entra-default-settings-header.jpg\n'));
+  const server = createAppServer({ postsDirectory: dir, siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const pages = [
+    ['/', 'Blog'],
+    ['/about', 'Person'],
+    ['/newsroom', 'CollectionPage'],
+    ['/tools', 'CollectionPage'],
+    ['/privacy', 'WebPage'],
+    ['/blog/tag/identity', 'CollectionPage'],
+  ];
+  for (const [path, type] of pages) {
+    const html = await (await fetch(base + path)).text();
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
+    assert.ok(blocks.length, path);
+    const graph = blocks.flatMap(block => block['@graph'] || [block]);
+    assert.ok(graph.some(node => node['@type'] === type), `${path} ${type}`);
+    const crumbs = graph.find(node => node['@type'] === 'BreadcrumbList');
+    assert.ok(crumbs, `${path} breadcrumbs`);
+    assert.ok(crumbs.itemListElement.every(item => /^https:\/\/nfs\.example\//.test(item.item)), path);
+  }
+  const about = JSON.parse((await (await fetch(base + '/about')).text()).match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  const aboutGraph = about['@graph'] || [about];
+  assert.equal(aboutGraph.find(node => node['@type'] === 'Person').name, 'Nate Hess');
+  const postHtml = await (await fetch(base + '/blog/published')).text();
+  const postData = JSON.parse(postHtml.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  const posting = (postData['@graph'] || [postData]).find(node => node['@type'] === 'BlogPosting');
+  assert.equal(posting.dateModified, '2026-10-01');
+  assert.equal(posting.url, 'https://nfs.example/blog/published');
+});
+
+test('the Entra defaults post uses the header image, and the AD post does not skip heading levels', async () => {
+  const posts = await loadPosts(join(dirname(fileURLToPath(import.meta.url)), '../content/posts'));
+  const entra = posts.find(post => post.slug === 'entra-default-settings-that-you-should-change');
+  assert.equal(entra.image, '/assets/blog/entra-default-settings-header.jpg');
+  const ad = posts.find(post => post.slug === 'building-a-secure-agent-for-active-directory-work');
+  const levels = [1, ...[...ad.html.matchAll(/<h([1-6])\b/g)].map(match => Number(match[1]))];
+  for (let i = 1; i < levels.length; i++) {
+    assert.ok(levels[i] <= levels[i - 1] + 1, `heading ${levels[i]} after ${levels[i - 1]}`);
+  }
+});
+
+test('Railway host redirects to SITE_ORIGIN except for /health', async t => {
+  const server = createAppServer({ siteOrigin: 'https://nfs.example', service: { getNews: async () => ({ articles: [], sources: [] }) } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const port = server.address().port;
+  const redirected = await rawGet(`http://127.0.0.1:${port}/about?x=1`, { Host: 'nfs-newsroom-production.up.railway.app' });
+  assert.equal(redirected.status, 301);
+  assert.equal(redirected.headers.location, 'https://nfs.example/about?x=1');
+  const dotted = await rawGet(`http://127.0.0.1:${port}/about?x=1`, { Host: 'nfs-newsroom-production.up.railway.app.' });
+  assert.equal(dotted.status, 301);
+  assert.equal(dotted.headers.location, 'https://nfs.example/about?x=1');
+  const health = await rawGet(`http://127.0.0.1:${port}/health`, { Host: 'nfs-newsroom-production.up.railway.app' });
+  assert.equal(health.status, 200);
+  const dottedHealth = await rawGet(`http://127.0.0.1:${port}/health`, { Host: 'nfs-newsroom-production.up.railway.app.' });
+  assert.equal(dottedHealth.status, 200);
+  const local = await rawGet(`http://127.0.0.1:${port}/about`, { Host: `127.0.0.1:${port}` });
+  assert.equal(local.status, 200);
+});
+
+test('production SITE_ORIGIN must be a non-empty https origin', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const run = env => spawnSync(process.execPath, ['--input-type=module', '-e', 'await import("./blog.js");'], {
+    cwd: join(dirname(fileURLToPath(import.meta.url)), '..'),
+    env: { ...process.env, NODE_ENV: 'production', ...env },
+    encoding: 'utf8',
+  });
+  assert.equal(run({ SITE_ORIGIN: 'https://www.newfrontiersecurity.net' }).status, 0);
+  assert.notEqual(run({ SITE_ORIGIN: '' }).status, 0);
+  assert.notEqual(run({ SITE_ORIGIN: 'http://www.newfrontiersecurity.net' }).status, 0);
 });

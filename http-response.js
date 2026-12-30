@@ -8,7 +8,7 @@ export const CACHE = {
   assetImmutable: 'public, max-age=31536000, immutable', assetShort: 'public, max-age=300', meta: 'no-cache',
 };
 export const contentHash = body => createHash('sha256').update(body).digest('hex').slice(0, 12);
-export const compressible = type => /^(?:text\/|application\/(?:javascript|json|xml|xhtml\+xml))/i.test(type);
+export const compressible = type => /^(?:text\/|application\/(?:javascript|json|xml|rss\+xml|xhtml\+xml))/i.test(type);
 export function chosenEncoding(header = '') {
   const accepted = new Map(String(header).toLowerCase().split(',').map(part => {
     const [name, ...options] = part.trim().split(';');
