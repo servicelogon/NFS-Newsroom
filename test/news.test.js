@@ -539,6 +539,49 @@ test('unclosed img HTML in a feed keeps cached /api/news p95 at or under 200 ms'
   assert.ok(p95 <= 200, `cached /api/news p95 ${p95.toFixed(2)} ms exceeded 200 ms during unclosed img refresh`);
 });
 
+test('a feed image inside a tag longer than 2000 characters is still used', async t => {
+  const prefix = '<img src="https://cdn.example.com/long-tag.jpg" alt="';
+  const suffix = '" width="1200" height="800"/>';
+  const tag = prefix + 'x'.repeat(2200 - prefix.length - suffix.length) + suffix;
+  const xml = `<rss version="2.0"><channel><title>Fixture</title><item><title>Long tag</title><link>https://example.com/long-tag</link><description><![CDATA[<p>${tag}Caption</p>]]></description></item></channel></rss>`;
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    imageBudgetMs: 40,
+    fetchImpl: async url => String(url).includes('/rss') ? new Response(xml) : new Response('no', { status: 404 }),
+  });
+  t.after(() => service.stop?.());
+  const snapshot = await service.getNews();
+  assert.equal(snapshot.articles[0].imageUrl, 'https://cdn.example.com/long-tag.jpg');
+});
+
+test('a title wrapped in a long HTML tag is published as plain text', async t => {
+  const xml = `<rss version="2.0"><channel><title>Fixture</title><item><title><![CDATA[<span title="${'T'.repeat(2100)}">Visible headline</span>]]></title><link>https://example.com/long-title</link><description>Plain summary</description><enclosure url="https://example.com/a.jpg" type="image/jpeg"/></item></channel></rss>`;
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    fetchImpl: async () => new Response(xml),
+  });
+  t.after(() => service.stop?.());
+  const snapshot = await service.getNews();
+  assert.equal(snapshot.articles[0].title, 'Visible headline');
+  assert.doesNotMatch(snapshot.articles[0].title, /</);
+});
+
+test('an image-only description with a long tag does not leak markup into the summary', async t => {
+  const prefix = '<img src="https://cdn.example.com/long-only.jpg" alt="';
+  const suffix = '"/>';
+  const tag = prefix + 'x'.repeat(2182 - prefix.length - suffix.length) + suffix;
+  const xml = `<rss version="2.0"><channel><title>Fixture</title><item><title>Long only</title><link>https://example.com/long-only</link><description><![CDATA[${tag}]]></description></item></channel></rss>`;
+  const service = await setup(t, {
+    feeds: [{ name: 'Fixture', url: 'https://example.com/rss' }],
+    imageBudgetMs: 40,
+    fetchImpl: async url => String(url).includes('/rss') ? new Response(xml) : new Response('no', { status: 404 }),
+  });
+  t.after(() => service.stop?.());
+  const snapshot = await service.getNews();
+  assert.equal(snapshot.articles[0].summary || '', '');
+  assert.doesNotMatch(String(snapshot.articles[0].summary || ''), /<img/i);
+});
+
 test('long angle-bracket titles keep cached /api/news p95 at or under 200 ms', { timeout: 20000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'nfs-lt-p95-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

@@ -30,7 +30,7 @@ function firstHtmlImage(html) {
     const start = lower.indexOf('<img', index);
     if (start < 0) return null;
     const end = source.indexOf('>', start);
-    if (end < 0 || end - start > 2_000) {
+    if (end < 0) {
       index = start + 4;
       continue;
     }

@@ -19,8 +19,30 @@ import { resolveNewsDataDir } from './news-data-dir.js';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
 // Strip markup so classification and summaries never see raw HTML from a feed.
+function stripTags(value) {
+  const source = String(value);
+  let out = '';
+  let index = 0;
+  while (index < source.length) {
+    const start = source.indexOf('<', index);
+    if (start < 0) {
+      out += source.slice(index);
+      break;
+    }
+    out += source.slice(index, start);
+    const end = source.indexOf('>', start + 1);
+    if (end < 0) {
+      out += source.slice(start);
+      break;
+    }
+    out += ' ';
+    index = end + 1;
+  }
+  return out;
+}
+
 function text(value = '') {
-  return String(value).slice(0, 2_000).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+  return stripTags(value).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 
@@ -74,7 +96,7 @@ function htmlImage(html) {
     const start = lower.indexOf('<img', index);
     if (start < 0) return null;
     const end = source.indexOf('>', start);
-    if (end < 0 || end - start > 2_000) {
+    if (end < 0) {
       index = start + 4;
       continue;
     }
