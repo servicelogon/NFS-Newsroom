@@ -270,6 +270,8 @@ const path = require('node:path');
     assert.match(await page.locator('.post-heading h1').evaluate(el => getComputedStyle(el).fontFamily), /Geist/i);
     assert.match(await page.locator('.prose p').first().evaluate(el => getComputedStyle(el).fontFamily), /Geist/i);
     assert.equal(await page.locator('.prose h2').first().evaluate(el => getComputedStyle(el).fontWeight), '400');
+    assert.equal(await page.locator('.prose h2').first().evaluate(el => getComputedStyle(el).fontSize), page.viewportSize().width <= 700 ? '25px' : '26px');
+    assert.equal(await page.locator('.prose h2').first().evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
     assert.doesNotMatch(await page.locator('.post-heading h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia|Times New Roman/i);
     assert.doesNotMatch(await page.locator('.prose h2').first().evaluate(el => getComputedStyle(el).fontFamily), /Georgia|Times New Roman/i);
     assert.match(await page.locator('.post-hero img').getAttribute('src'), /^\/assets\/blog\/entra-default-settings-header\.jpg\?v=[a-f0-9]{12}$/);
@@ -466,6 +468,36 @@ const path = require('node:path');
     });
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(base + '/blog/building-a-secure-agent-for-active-directory-work');
+    const adHeadings = await page.evaluate(() => {
+      const read = id => {
+        const style = getComputedStyle(document.getElementById(id));
+        return {
+          tag: document.getElementById(id).tagName,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          lineHeight: style.lineHeight,
+          marginTop: style.marginTop,
+          marginBottom: style.marginBottom,
+          paddingTop: style.paddingTop,
+          borderTopWidth: style.borderTopWidth,
+        };
+      };
+      return {
+        promoted: read('what-we-are-doing'),
+        original: read('requirements'),
+      };
+    });
+    assert.equal(adHeadings.promoted.tag, 'H2');
+    assert.equal(adHeadings.promoted.fontSize, '23px');
+    assert.equal(adHeadings.promoted.fontWeight, '400');
+    assert.equal(adHeadings.promoted.lineHeight, '27.6px');
+    assert.equal(adHeadings.promoted.marginTop, '46px');
+    assert.equal(adHeadings.promoted.marginBottom, '17.25px');
+    assert.equal(adHeadings.promoted.paddingTop, '0px');
+    assert.equal(adHeadings.promoted.borderTopWidth, '0px');
+    assert.equal(adHeadings.original.tag, 'H2');
+    assert.equal(adHeadings.original.fontSize, '26px');
+    assert.equal(adHeadings.original.borderTopWidth, '1px');
     const desktop = await readCodeStyles();
     assert.equal(desktop.paddingTop, '34px');
     assert.equal(desktop.paddingRight, '20px');
