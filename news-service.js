@@ -2,10 +2,12 @@
 import Parser from 'rss-parser';
 import { createHash, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { lookup as dnsLookup } from 'node:dns';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { FEEDS } from './sources.js';
 import { classify, selectFrontPage, sortTime } from './topic-classifier.js';
 import { classifySector } from './sector-classifier.js';
@@ -133,17 +135,70 @@ function isPublicIp(address) {
     if (isIP(mapped) === 4) ip = mapped;
   }
   if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
+    const [a, b, c] = ip.split('.').map(Number);
     if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
     if (a === 169 && b === 254) return false;
     if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && b === 168) return false;
     if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    if (a === 198 && b === 51 && c === 100) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
     return true;
   }
   if (ip === '::1' || ip === '::') return false;
   if (ip.startsWith('fe80') || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('ff')) return false;
+  if (isDocumentationIpv6(ip)) return false;
   return isIP(ip) === 6;
+}
+
+function isDocumentationIpv6(ip) {
+  const [head, tail] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const missing = Math.max(0, 8 - left.length - right.length);
+  const parts = [...left, ...Array(ip.includes('::') ? missing : 0).fill('0'), ...right];
+  if (parts.length < 2) return false;
+  return Number.parseInt(parts[0], 16) === 0x2001 && Number.parseInt(parts[1], 16) === 0x0db8;
+}
+
+function allowedPort(url) {
+  const port = url.port ? Number(url.port) : (url.protocol === 'https:' ? 443 : 80);
+  return port === 80 || port === 443;
+}
+
+function blockedLookupError() {
+  const error = new Error('Blocked address');
+  error.code = 'ENOTFOUND';
+  return error;
+}
+
+function pinnedLookup(hostname, options, callback) {
+  if (typeof options === 'function') {
+    callback = options;
+    options = {};
+  }
+  const finish = (error, records) => {
+    if (error) return callback(error);
+    if (!records.length || records.some(record => !isPublicIp(record.address))) return callback(blockedLookupError());
+    if (options && typeof options === 'object' && options.all) return callback(null, records);
+    callback(null, records[0].address, records[0].family);
+  };
+  if (isIP(hostname)) {
+    const family = isIP(hostname);
+    return finish(null, [{ address: hostname, family }]);
+  }
+  dnsLookup(hostname, { all: true, verbatim: true }, (error, records) => {
+    if (error) return callback(error);
+    finish(null, records || []);
+  });
+}
+
+const pinnedAgent = new Agent({ connect: { lookup: pinnedLookup } });
+
+export function pinnedFetch(url, options = {}) {
+  return undiciFetch(url, { ...options, dispatcher: pinnedAgent });
 }
 
 // Article links come from the feed catalog, but a poisoned item must not reach loopback or cloud metadata.
@@ -151,13 +206,14 @@ export async function blockedTarget(value) {
   let url;
   try { url = new URL(value); } catch { return true; }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return true;
+  if (!allowedPort(url)) return true;
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || (!host.includes('.') && !isIP(host))) return true;
   if (isIP(host)) return !isPublicIp(host);
   try {
     const records = await lookup(host, { all: true, verbatim: true });
-    if (records.some(record => !isPublicIp(record.address))) return true;
-  } catch { /* Tests inject fetch and may have no resolver. A real socket still has to pass the redirect checks. */ }
+    if (!records.length || records.some(record => !isPublicIp(record.address))) return true;
+  } catch { return true; }
   return false;
 }
 
@@ -332,7 +388,7 @@ async function writeAtomic(file, contents) {
 }
 
 // Aggregates all feeds, persists a 5-minute disk cache, and coalesces overlapping getNews() calls.
-export function createNewsService({ feeds = FEEDS, fetchImpl = fetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, backgroundMaxAgeMs = 60 * 60 * 1000, backgroundWaitMs = 3_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
+export function createNewsService({ feeds = FEEDS, fetchImpl = pinnedFetch, cacheFile, archiveFile, dataDir, root = ROOT, ttlMs = 300_000, now = Date.now, timeoutMs = 8_000, concurrency = 8, totalTimeoutMs = 24_000, maxBytes = 3_000_000, maxStaleMs = 7 * 24 * 60 * 60 * 1000, minRefreshMs = 30_000, backgroundMaxAgeMs = 60 * 60 * 1000, backgroundWaitMs = 3_000, imageBudgetMs = IMAGE_LOOKUP_BUDGET_MS, imageConcurrency = 8 } = {}) {
   let cache = null, inflight = null, loading = null, pathsReady = false;
   let resolvedCacheFile = cacheFile || null;
   let resolvedArchiveFile = archiveFile || (cacheFile ? join(dirname(cacheFile), 'news-archive.json') : null);

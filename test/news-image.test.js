@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { createAppServer } from '../server.js';
 
-const SOURCE = 'https://cdn.example.com/story.jpg';
+const SOURCE = 'https://8.8.8.8/story.jpg';
 
 async function jpeg(width, height) {
   return sharp({ create: { width, height, channels: 3, background: '#335577' } }).jpeg({ quality: 90 }).toBuffer();
@@ -31,7 +31,7 @@ function story(imageUrl) {
   return {
     id: 'a'.repeat(24),
     title: 'Fixture story',
-    url: 'https://example.com/story',
+    url: 'https://8.8.8.8/story',
     source: 'Fixture',
     publishedAt: '2026-12-29T00:00:00.000Z',
     summary: 'Summary',
@@ -70,9 +70,9 @@ test('news card image proxy rejects unknown URLs, private targets, redirects to 
     articles: [
       story(SOURCE),
       story('http://127.0.0.1/secret.jpg'),
-      story('https://cdn.example.com/redirect.jpg'),
-      story('https://cdn.example.com/huge.jpg'),
-      story('https://cdn.example.com/page.html'),
+      story('https://8.8.8.8/redirect.jpg'),
+      story('https://8.8.8.8/huge.jpg'),
+      story('https://8.8.8.8/page.html'),
     ],
     fetchImpl: async (url, options) => {
       const href = String(url);
@@ -94,13 +94,13 @@ test('news card image proxy rejects unknown URLs, private targets, redirects to 
 
   assert.equal((await fetch(`${base}/api/news-image`)).status, 400);
   assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent(SOURCE)}&w=12`)).status, 400);
-  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://cdn.example.com/other.jpg')}&w=296`)).status, 404);
+  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://8.8.8.8/other.jpg')}&w=296`)).status, 404);
   assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('http://127.0.0.1/secret.jpg')}&w=296`)).status, 404);
   assert.equal(seen.some(href => href.includes('127.0.0.1')), false);
-  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://cdn.example.com/redirect.jpg')}&w=296`)).status, 404);
+  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://8.8.8.8/redirect.jpg')}&w=296`)).status, 404);
   assert.equal(seen.some(href => href.includes('127.0.0.1')), false);
-  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://cdn.example.com/huge.jpg')}&w=296`)).status, 404);
-  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://cdn.example.com/page.html')}&w=296`)).status, 404);
+  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://8.8.8.8/huge.jpg')}&w=296`)).status, 404);
+  assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://8.8.8.8/page.html')}&w=296`)).status, 404);
 });
 
 async function assertCardWebp(base, src) {
@@ -114,7 +114,7 @@ async function assertCardWebp(base, src) {
 }
 
 test('catalog SVG card images are rasterized to WebP', async t => {
-  const svgUrl = 'https://cdn.example.com/icon.svg';
+  const svgUrl = 'https://8.8.8.8/icon.svg';
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#0B73D5"/></svg>');
   const base = await withServer(t, {
     articles: [story(svgUrl)],
@@ -127,7 +127,7 @@ test('catalog SVG card images are rasterized to WebP', async t => {
 });
 
 test('publisher images above 40 million pixels still become card WebP', async t => {
-  const hugeUrl = 'https://cdn.example.com/huge-pixels.jpg';
+  const hugeUrl = 'https://8.8.8.8/huge-pixels.jpg';
   const huge = await jpeg(8192, 5464);
   const base = await withServer(t, {
     articles: [story(hugeUrl)],

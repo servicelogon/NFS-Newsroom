@@ -3,6 +3,9 @@ const { chromium, devices, expect } = require('@playwright/test');
 const assert = require('node:assert/strict');
 (async () => {
   const { createAppServer, selectFrontPage } = await import('../server.js');
+  const sharp = (await import('sharp')).default;
+  const publisherJpeg = await sharp({ create: { width: 640, height: 360, channels: 3, background: '#172638' } }).jpeg().toBuffer();
+  const publisherFetch = async () => new Response(publisherJpeg, { headers: { 'content-type': 'image/jpeg' } });
   const now = Date.now();
   const articles = Array.from({ length: 105 }, (_, i) => ({
     id: String(i), title: i === 104 ? 'Rare searchable token report' : `Fixture ${i} ${i % 2 ? 'identity' : 'cloud'} headline`,
@@ -17,8 +20,8 @@ const assert = require('node:assert/strict');
   articles[7] = { ...articles[7], title: 'Regional hospital network ransomware incident', category: 'incidents', sectors: ['healthcare'] };
   articles[8] = { ...articles[8], title: 'Credit union payment processor breach', category: 'incidents', sectors: ['finance'] };
   articles[9] = { ...articles[9], title: 'National retail chain customer data leak', category: 'incidents', sectors: ['private'] };
-  articles[0].imageUrl = 'https://example.com/advisory.jpg';
-  articles[1].imageUrl = 'https://example.com/advisory.jpg';
+  articles[0].imageUrl = 'https://8.8.8.8/advisory.jpg';
+  articles[1].imageUrl = 'https://8.8.8.8/advisory.jpg';
   articles[0].stale = true;
   let snapshot = {
     articles, frontPageIds: selectFrontPage(articles), updatedAt: new Date(now).toISOString(), checkedAt: new Date(now).toISOString(),
@@ -34,7 +37,7 @@ const assert = require('node:assert/strict');
     if (gate) await gate;
     if (offline) throw new Error('Service offline');
     return snapshot;
-  } } });
+  } }, fetchImpl: publisherFetch });
   let browser;
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -43,7 +46,6 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/api/news-image**', route => route.fulfill({ path: 'test/fixtures/publisher-image.svg', contentType: 'image/svg+xml' }));
     await page.goto(base + '/newsroom');
     await expect(page.locator('#feed .skeleton-story')).toHaveCount(4);
     await expect(page.locator('#coverage-pulse')).toHaveAttribute('data-loading', 'true');
@@ -367,7 +369,11 @@ const assert = require('node:assert/strict');
     await expect(page.locator('#load-more')).toHaveText('Load More');
     await expect(page.locator('#load-more')).not.toHaveText(/\d/);
     await expect(page.locator('#feed .story-row .story-media img')).toHaveCount(2);
-    assert.deepEqual((await page.locator('#feed .story-row .story-media img').evaluateAll(nodes => nodes.map(img => img.getAttribute('src')))).sort(), ['/api/news-image?src=' + encodeURIComponent('https://example.com/advisory.jpg') + '&w=296', '/assets/mmc-logo.webp']);
+    assert.deepEqual((await page.locator('#feed .story-row .story-media img').evaluateAll(nodes => nodes.map(img => img.getAttribute('src')))).sort(), ['/api/news-image?src=' + encodeURIComponent('https://8.8.8.8/advisory.jpg') + '&w=296', '/assets/mmc-logo.webp']);
+    const cardWebp = await page.request.get(base + '/api/news-image?src=' + encodeURIComponent('https://8.8.8.8/advisory.jpg') + '&w=296');
+    assert.equal(cardWebp.status(), 200);
+    assert.equal(cardWebp.headers()['content-type'], 'image/webp');
+    assert.equal((await cardWebp.body()).subarray(0, 4).toString('ascii'), 'RIFF');
     assert.equal(await page.locator('#feed .story-row .story-media img').first().getAttribute('width'), '296');
     assert.equal(await page.locator('#feed .story-row .story-media img').first().getAttribute('height'), '197');
     assert.equal(await page.locator('#feed .lead-story .story-media img').getAttribute('width'), '960');
@@ -768,6 +774,9 @@ const assert = require('node:assert/strict');
 // Option B: archived stories stay in the unified feed, filters, newsroom search, and Cmd+K.
 return (async () => {
   const { createAppServer, createNewsService, selectFrontPage } = await import('../server.js');
+  const sharp = (await import('sharp')).default;
+  const publisherJpeg = await sharp({ create: { width: 640, height: 360, channels: 3, background: '#172638' } }).jpeg().toBuffer();
+  const publisherFetch = async () => new Response(publisherJpeg, { headers: { 'content-type': 'image/jpeg' } });
   const fs = require('node:fs/promises');
   const os = require('node:os');
   const path = require('node:path');
@@ -776,7 +785,7 @@ return (async () => {
   const liveItems = Array.from({ length: 42 }, (_, i) => {
     const published = new Date(now - i * 3600000).toUTCString();
     const title = i === 0 ? 'Live Kubernetes cloud posture issue' : `Live fixture ${i} cloud headline`;
-    return `<item><title>${title}</title><link>https://example.com/live-${i}</link><pubDate>${published}</pubDate><description>Current catalog story</description><enclosure url="https://example.com/live-${i}.jpg" type="image/jpeg"/></item>`;
+    return `<item><title>${title}</title><link>https://example.com/live-${i}</link><pubDate>${published}</pubDate><description>Current catalog story</description><enclosure url="https://8.8.8.8/live-${i}.jpg" type="image/jpeg"/></item>`;
   });
   await fs.writeFile(path.join(dir, 'news-archive.json'), JSON.stringify({
     version: 1,
@@ -791,7 +800,7 @@ return (async () => {
         category: 'incidents',
         topicScore: 0.8,
         sectors: ['healthcare'],
-        imageUrl: 'https://example.com/archived.jpg',
+        imageUrl: 'https://8.8.8.8/archived.jpg',
         firstSeenAt: new Date(now - 10 * 24 * 3600000).toISOString(),
         lastSeenAt: new Date(now - 2 * 24 * 3600000).toISOString(),
       },
@@ -821,14 +830,13 @@ return (async () => {
     },
   });
   const snapshot = await service.getNews();
-  const server = createAppServer({ service });
+  const server = createAppServer({ service, fetchImpl: publisherFetch });
   let browser;
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-    await page.route('**/api/news-image**', route => route.fulfill({ path: 'test/fixtures/publisher-image.svg', contentType: 'image/svg+xml' }));
     await page.goto(base + '/newsroom');
     await expect(page.locator('#feed > .story')).toHaveCount(40);
     await expect(page.locator('#load-more')).toBeVisible();

@@ -113,7 +113,7 @@ test('snapshots are reused, manual refresh is throttled, and stale articles expi
     fetchImpl: async () => {
       calls++;
       if (offline) throw new Error('Offline');
-      return new Response('<rss version="2.0"><channel><title>Fixture</title><item><title>Identity token</title><link>https://example.com/story</link></item></channel></rss>');
+      return new Response('<rss version="2.0"><channel><title>Fixture</title><item><title>Identity token</title><link>https://8.8.8.8/story</link></item></channel></rss>');
     },
   });
   const first = await service.getNews();
@@ -133,7 +133,7 @@ test('snapshots are reused, manual refresh is throttled, and stale articles expi
   const expired = await service.getNews();
   assert.equal(expired.sources[0].status, 'error');
   assert.equal(expired.articles.length, 1);
-  assert.equal(expired.articles[0].url, 'https://example.com/story');
+  assert.equal(expired.articles[0].url, 'https://8.8.8.8/story');
   assert.equal(expired.liveArticles.length, 0);
 });
 

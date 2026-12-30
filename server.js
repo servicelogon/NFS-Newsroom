@@ -11,7 +11,8 @@ import { newsroomShell } from './newsroom-shell.js';
 import { newsQuery, newsPage, headlineSearch } from './news-api.js';
 import { STATIC, versionedHtml } from './static-assets.js';
 import { CACHE, createResponseSender } from './http-response.js';
-import { createNewsImageProxy, newsImageAllowList, newsImageQuery } from './news-image.js';
+import { BUSY, createNewsImageProxy, newsImageAllowList, newsImageQuery } from './news-image.js';
+import { pinnedFetch } from './news-service.js';
 import { loadPosts, blogPage, postPage, tagPage, tagNotFoundPage, toolsPage, aboutPage, privacyPage, notFoundPage, pageNotFoundPage, layout, sitemapXml, feedXml, robotsTxt, tagSlug, SITE_ORIGIN, SHARE_IMAGES, RETIRED_TAGS, normalizeOrigin } from './blog.js';
 export { FEEDS, classify, selectFrontPage, createNewsService };
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -19,10 +20,30 @@ const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf
 const NEWSROOM_DESCRIPTION = 'A considered view of cloud and identity security news, linked to the original reporting.';
 
 // HTTP handler: GET/HEAD only. Routes are an allow-list — unknown paths 404.
-export function createAppServer({ service = createNewsService(), postsDirectory = join(ROOT, 'content/posts'), siteOrigin = SITE_ORIGIN, fetchImpl = fetch } = {}) {
+function clientAddress(req) {
+  return String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '') || 'unknown';
+}
+
+function createImageRateLimit({ windowMs = 60_000, max = 120 } = {}) {
+  const hits = new Map();
+  return address => {
+    const now = Date.now();
+    const recent = (hits.get(address) || []).filter(stamp => now - stamp < windowMs);
+    if (recent.length >= max) {
+      hits.set(address, recent);
+      return false;
+    }
+    recent.push(now);
+    hits.set(address, recent);
+    return true;
+  };
+}
+
+export function createAppServer({ service = createNewsService(), postsDirectory = join(ROOT, 'content/posts'), siteOrigin = SITE_ORIGIN, fetchImpl = pinnedFetch, imageRateLimit } = {}) {
   const origin = normalizeOrigin(siteOrigin);
   const respond = createResponseSender(versionedHtml);
   const images = createNewsImageProxy({ fetchImpl });
+  const allowImageRequest = createImageRateLimit(imageRateLimit);
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -57,8 +78,10 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         let query;
         try { query = newsImageQuery(url.searchParams); }
         catch (error) { return await send(400, error.message); }
+        if (!allowImageRequest(clientAddress(req))) return await send(429, 'Too many requests');
         const snapshot = await service.getNews({ background: true });
         const image = await images.get({ ...query, allowed: newsImageAllowList(snapshot) });
+        if (image === BUSY) return await send(503, 'Busy');
         if (!image) return await send(404, 'Not found');
         return await send(200, image.body, image.type, CACHE.newsImage);
       }
