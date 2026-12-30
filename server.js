@@ -73,18 +73,9 @@ function normalizeIp(value) {
   return compressIpv6(groups);
 }
 
-function trustedHopCount(value) {
-  const hops = Number(value ?? process.env.NEWS_IMAGE_TRUSTED_HOPS ?? 1);
-  return Number.isInteger(hops) && hops >= 1 && hops <= 8 ? hops : 1;
-}
-
-function clientAddress(req, trustedHops) {
+function clientAddress(req) {
   const fallback = normalizeIp(req.socket?.remoteAddress) || 'unknown';
-  const header = req.headers['x-forwarded-for'];
-  if (typeof header !== 'string' || !header.trim()) return fallback;
-  const parts = header.split(',');
-  if (parts.length < trustedHops) return fallback;
-  return normalizeIp(parts[parts.length - trustedHops]) || fallback;
+  return normalizeIp(req.headers['x-real-ip']) || fallback;
 }
 
 function createImageRateLimit({ windowMs = 60_000, max = 1200, maxEntries = 4096 } = {}) {
@@ -112,7 +103,6 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
   const origin = normalizeOrigin(siteOrigin);
   const respond = createResponseSender(versionedHtml);
   const images = createNewsImageProxy({ fetchImpl });
-  const trustedHops = trustedHopCount(imageRateLimit?.trustedHops);
   const allowImageRequest = createImageRateLimit(imageRateLimit);
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -158,7 +148,7 @@ export function createAppServer({ service = createNewsService(), postsDirectory 
         let query;
         try { query = newsImageQuery(url.searchParams); }
         catch (error) { return await send(400, error.message); }
-        if (!allowImageRequest(clientAddress(req, trustedHops))) return await send(429, 'Too many requests');
+        if (!allowImageRequest(clientAddress(req))) return await send(429, 'Too many requests');
         const snapshot = await service.getNews({ background: true });
         const image = await images.get({ ...query, allowed: newsImageAllowList(snapshot) });
         if (image === BUSY) return await send(503, 'Busy');

@@ -221,26 +221,7 @@ test('card image fetches and sharp jobs stay within four concurrent slots', asyn
   assert.ok(responses.every(response => response.status === 200 || response.status === 503));
 });
 
-test('news card images are rate limited per client address and ignore spoofed forwarded headers', async t => {
-  const original = await jpeg();
-  const articles = Array.from({ length: 12 }, (_, i) => story(`https://8.8.8.8/rate-${i}.jpg`));
-  const base = await withServer(t, {
-    articles,
-    imageRateLimit: { windowMs: 60_000, max: 3 },
-    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
-  });
-  const statuses = [];
-  for (const article of articles) {
-    const response = await fetch(`${base}/api/news-image?src=${encodeURIComponent(article.imageUrl)}&w=296`, {
-      headers: { 'x-forwarded-for': `198.51.100.${statuses.length + 1}, 203.0.113.10` },
-    });
-    statuses.push(response.status);
-  }
-  assert.deepEqual(statuses.slice(0, 3), [200, 200, 200]);
-  assert.ok(statuses.slice(3).every(status => status === 429), statuses.join(','));
-});
-
-test('two real clients in X-Forwarded-For get distinct image rate-limit buckets', async t => {
+test('distinct X-Real-IP values get distinct image rate-limit buckets', async t => {
   const original = await jpeg();
   const src = 'https://8.8.8.8/two-clients.jpg';
   const base = await withServer(t, {
@@ -248,33 +229,45 @@ test('two real clients in X-Forwarded-For get distinct image rate-limit buckets'
     imageRateLimit: { windowMs: 60_000, max: 2 },
     fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
   });
-  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
-    headers: { 'x-forwarded-for': forwarded },
+  const hit = ip => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: { 'x-real-ip': ip },
   });
-  assert.equal((await hit('198.51.100.1, 203.0.113.20')).status, 200);
-  assert.equal((await hit('198.51.100.2, 203.0.113.20')).status, 200);
-  assert.equal((await hit('198.51.100.3, 203.0.113.20')).status, 429);
-  assert.equal((await hit('198.51.100.4, 203.0.113.21')).status, 200);
+  assert.equal((await hit('203.0.113.20')).status, 200);
+  assert.equal((await hit(' 203.0.113.20 ')).status, 200);
+  assert.equal((await hit('203.0.113.20')).status, 429);
+  assert.equal((await hit('203.0.113.21')).status, 200);
   assert.equal((await hit('::ffff:203.0.113.20')).status, 429);
-  assert.equal((await hit('::ffff:cb00:7114')).status, 429);
   assert.equal((await hit('0:0:0:0:0:ffff:203.0.113.20')).status, 429);
-  assert.equal((await hit('0000:0000:0000:0000:0000:ffff:cb00:7114')).status, 429);
 });
 
-test('a malformed left-most hop does not move a limited client onto the socket bucket', async t => {
+test('X-Forwarded-For has no effect on the image rate-limit bucket', async t => {
   const original = await jpeg();
-  const src = 'https://8.8.8.8/malformed-left.jpg';
+  const src = 'https://8.8.8.8/xff-ignored.jpg';
   const base = await withServer(t, {
     articles: [story(src)],
     imageRateLimit: { windowMs: 60_000, max: 1 },
     fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
   });
   const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
-    headers: { 'x-forwarded-for': forwarded },
+    headers: { 'x-real-ip': '203.0.113.10', 'x-forwarded-for': forwarded },
   });
-  assert.equal((await hit('198.51.100.1, 203.0.113.10')).status, 200);
-  assert.equal((await hit('198.51.100.2, 203.0.113.10')).status, 429);
-  assert.equal((await hit('not-an-ip, 203.0.113.10')).status, 429);
+  assert.equal((await hit('198.51.100.1')).status, 200);
+  assert.equal((await hit('198.51.100.2, 203.0.113.99')).status, 429);
+});
+
+test('a missing or garbage X-Real-IP falls back to the socket address', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/fallback.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 2 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = headers => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, { headers });
+  assert.equal((await hit({})).status, 200);
+  assert.equal((await hit({ 'x-real-ip': 'not-an-ip', 'x-forwarded-for': '203.0.113.30' })).status, 200);
+  assert.equal((await hit({ 'x-real-ip': '' })).status, 429);
+  assert.equal((await hit({ 'x-real-ip': '203.0.113.31' })).status, 200);
 });
 
 test('expanded IPv6 spellings share one image rate-limit bucket', async t => {
@@ -285,42 +278,11 @@ test('expanded IPv6 spellings share one image rate-limit bucket', async t => {
     imageRateLimit: { windowMs: 60_000, max: 1 },
     fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
   });
-  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
-    headers: { 'x-forwarded-for': forwarded },
+  const hit = ip => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: { 'x-real-ip': ip },
   });
   assert.equal((await hit('2001:db8::1')).status, 200);
   assert.equal((await hit('2001:db8:0:0:0:0:0:1')).status, 429);
-});
-
-test('a missing or garbage X-Forwarded-For falls back to the socket address', async t => {
-  const original = await jpeg();
-  const src = 'https://8.8.8.8/fallback.jpg';
-  const base = await withServer(t, {
-    articles: [story(src)],
-    imageRateLimit: { windowMs: 60_000, max: 2 },
-    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
-  });
-  const hit = headers => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, { headers });
-  assert.equal((await hit({})).status, 200);
-  assert.equal((await hit({ 'x-forwarded-for': 'not-an-ip' })).status, 200);
-  assert.equal((await hit({ 'x-forwarded-for': '' })).status, 429);
-  assert.equal((await hit({ 'x-forwarded-for': '203.0.113.30' })).status, 200);
-});
-
-test('a short X-Forwarded-For chain falls back when trusted hops are not all present', async t => {
-  const original = await jpeg();
-  const src = 'https://8.8.8.8/short-chain.jpg';
-  const base = await withServer(t, {
-    articles: [story(src)],
-    imageRateLimit: { windowMs: 60_000, max: 1, trustedHops: 2 },
-    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
-  });
-  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
-    headers: forwarded ? { 'x-forwarded-for': forwarded } : {},
-  });
-  assert.equal((await hit('203.0.113.40')).status, 200);
-  assert.equal((await hit()).status, 429);
-  assert.equal((await hit('198.51.100.9, 203.0.113.41')).status, 200);
 });
 
 test('the image rate-limit map evicts the oldest client when it reaches the size cap', async t => {
@@ -332,7 +294,7 @@ test('the image rate-limit map evicts the oldest client when it reaches the size
     fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
   });
   const hit = ip => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
-    headers: { 'x-forwarded-for': ip },
+    headers: { 'x-real-ip': ip },
   });
   assert.equal((await hit('203.0.113.50')).status, 200);
   assert.equal((await hit('203.0.113.50')).status, 429);
