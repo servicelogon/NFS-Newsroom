@@ -170,7 +170,12 @@ async function fetchPublisherImage(src, fetchImpl, timeoutMs, maxBytes) {
 
 async function resizeCard(buffer, width) {
   const height = Math.round(width * 2 / 3);
-  const body = await sharp(buffer, { failOn: 'truncated', limitInputPixels: MAX_PIXELS })
+  const image = sharp(buffer, { failOn: 'truncated', limitInputPixels: MAX_PIXELS });
+  if (looksLikeSvg(buffer)) {
+    const meta = await image.metadata();
+    if ((meta.width || 0) > MAX_SVG_EDGE || (meta.height || 0) > MAX_SVG_EDGE) return null;
+  }
+  const body = await image
     .rotate()
     .resize({ width, height, fit: 'cover', withoutEnlargement: true })
     .webp({ quality: 72 })

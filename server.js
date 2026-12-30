@@ -21,25 +21,56 @@ const newsroomBody = newsroomShell(await readFile(join(ROOT, 'index.html'), 'utf
 const NEWSROOM_DESCRIPTION = 'A considered view of cloud and identity security news, linked to the original reporting.';
 
 // HTTP handler: GET/HEAD only. Routes are an allow-list — unknown paths 404.
+function expandIpv6(value) {
+  let text = String(value || '').toLowerCase();
+  if (text.includes('.')) {
+    const split = text.lastIndexOf(':');
+    const v4 = text.slice(split + 1);
+    if (isIP(v4) !== 4) return null;
+    const [a, b, c, d] = v4.split('.').map(Number);
+    text = `${text.slice(0, split)}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  if (halves.length === 1 && left.length !== 8) return null;
+  const fill = 8 - left.length - right.length;
+  if (fill < 0 || (halves.length === 1 && fill !== 0)) return null;
+  const groups = [...left, ...Array(halves.length === 2 ? fill : 0).fill('0'), ...right];
+  if (groups.length !== 8 || groups.some(group => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  return groups.map(group => group.padStart(4, '0'));
+}
+
+function compressIpv6(groups) {
+  let bestStart = -1;
+  let bestLength = 0;
+  for (let i = 0; i < groups.length; ) {
+    if (groups[i] !== '0000') { i += 1; continue; }
+    let j = i;
+    while (j < groups.length && groups[j] === '0000') j += 1;
+    if (j - i > bestLength) { bestStart = i; bestLength = j - i; }
+    i = j;
+  }
+  const words = groups.map(group => group.replace(/^0+/, '') || '0');
+  if (bestLength < 2) return words.join(':');
+  return `${words.slice(0, bestStart).join(':')}::${words.slice(bestStart + bestLength).join(':')}`;
+}
+
 function normalizeIp(value) {
   let text = String(value || '').trim();
   if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
-  const mapped = text.match(/^::ffff:(.+)$/i);
-  if (mapped) {
-    if (isIP(mapped[1]) === 4) text = mapped[1];
-    else {
-      const hex = mapped[1].match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-      if (hex) {
-        const hi = Number.parseInt(hex[1], 16);
-        const lo = Number.parseInt(hex[2], 16);
-        text = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-      }
-    }
-  }
   const kind = isIP(text);
   if (kind === 4) return text;
-  if (kind === 6) return text.toLowerCase();
-  return '';
+  if (kind !== 6) return '';
+  const groups = expandIpv6(text);
+  if (!groups) return '';
+  if (groups.slice(0, 5).every(group => group === '0000') && groups[5] === 'ffff') {
+    const hi = Number.parseInt(groups[6], 16);
+    const lo = Number.parseInt(groups[7], 16);
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
+  return compressIpv6(groups);
 }
 
 function trustedHopCount(value) {
@@ -51,9 +82,9 @@ function clientAddress(req, trustedHops) {
   const fallback = normalizeIp(req.socket?.remoteAddress) || 'unknown';
   const header = req.headers['x-forwarded-for'];
   if (typeof header !== 'string' || !header.trim()) return fallback;
-  const parts = header.split(',').map(part => normalizeIp(part));
-  if (parts.length < trustedHops || parts.some(part => !part)) return fallback;
-  return parts[parts.length - trustedHops];
+  const parts = header.split(',');
+  if (parts.length < trustedHops) return fallback;
+  return normalizeIp(parts[parts.length - trustedHops]) || fallback;
 }
 
 function createImageRateLimit({ windowMs = 60_000, max = 1200, maxEntries = 4096 } = {}) {

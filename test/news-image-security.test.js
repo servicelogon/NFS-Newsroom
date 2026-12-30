@@ -257,6 +257,39 @@ test('two real clients in X-Forwarded-For get distinct image rate-limit buckets'
   assert.equal((await hit('198.51.100.4, 203.0.113.21')).status, 200);
   assert.equal((await hit('::ffff:203.0.113.20')).status, 429);
   assert.equal((await hit('::ffff:cb00:7114')).status, 429);
+  assert.equal((await hit('0:0:0:0:0:ffff:203.0.113.20')).status, 429);
+  assert.equal((await hit('0000:0000:0000:0000:0000:ffff:cb00:7114')).status, 429);
+});
+
+test('a malformed left-most hop does not move a limited client onto the socket bucket', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/malformed-left.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 1 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: { 'x-forwarded-for': forwarded },
+  });
+  assert.equal((await hit('198.51.100.1, 203.0.113.10')).status, 200);
+  assert.equal((await hit('198.51.100.2, 203.0.113.10')).status, 429);
+  assert.equal((await hit('not-an-ip, 203.0.113.10')).status, 429);
+});
+
+test('expanded IPv6 spellings share one image rate-limit bucket', async t => {
+  const original = await jpeg();
+  const src = 'https://8.8.8.8/ipv6-spelling.jpg';
+  const base = await withServer(t, {
+    articles: [story(src)],
+    imageRateLimit: { windowMs: 60_000, max: 1 },
+    fetchImpl: async () => new Response(original, { headers: { 'content-type': 'image/jpeg' } }),
+  });
+  const hit = forwarded => fetch(`${base}/api/news-image?src=${encodeURIComponent(src)}&w=296`, {
+    headers: { 'x-forwarded-for': forwarded },
+  });
+  assert.equal((await hit('2001:db8::1')).status, 200);
+  assert.equal((await hit('2001:db8:0:0:0:0:0:1')).status, 429);
 });
 
 test('a missing or garbage X-Forwarded-For falls back to the socket address', async t => {
@@ -372,6 +405,22 @@ test('catalog SVG card images stay rasterized and oversized SVG is rejected', as
   assert.equal(good.status, 200);
   assert.equal(good.headers.get('content-type'), 'image/webp');
   assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent('https://8.8.8.8/huge.svg')}&w=296`)).status, 404);
+});
+
+test('SVG dimension caps still apply when attributes, style, or one edge hide the raster size', async t => {
+  const cases = {
+    quoted: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 59 76" data-x=">" width="1025" height="1025"><rect width="1025" height="1025" fill="#0B73D5"/></svg>',
+    style: '<svg xmlns="http://www.w3.org/2000/svg" width="59" height="76" style="width:1025px;height:1025px"><rect width="1025" height="1025" fill="#0B73D5"/></svg>',
+    widthOnly: '<svg xmlns="http://www.w3.org/2000/svg" width="59"><rect width="1025" height="1025" fill="#0B73D5"/></svg>',
+  };
+  const articles = Object.keys(cases).map((name, index) => story(`https://8.8.8.8/${name}.svg`, `https://8.8.8.8/story-${index}`));
+  const base = await withServer(t, {
+    articles,
+    fetchImpl: async url => new Response(cases[String(url).split('/').pop().replace('.svg', '')], { headers: { 'content-type': 'image/svg+xml' } }),
+  });
+  for (const name of Object.keys(cases)) {
+    assert.equal((await fetch(`${base}/api/news-image?src=${encodeURIComponent(`https://8.8.8.8/${name}.svg`)}&w=296`)).status, 404, name);
+  }
 });
 
 test('an SVG with no width, height, or viewBox is rejected', async t => {
